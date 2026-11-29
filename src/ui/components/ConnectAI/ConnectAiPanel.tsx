@@ -172,6 +172,16 @@ export function ConnectAiPanel({
           </div>
 
           <div className="mt-4 space-y-4 text-sm">
+            {/* v0.91.0: when this session replaced a stored session for another project, the one line
+                saying so (earlierSessionNotice), first, because it changes what the user tells the AI. */}
+            {sessionState.notice && (
+              <p
+                role="status"
+                className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-200"
+              >
+                {sessionState.notice}
+              </p>
+            )}
             <div>
               {/* WI-170: the buttons have this line to themselves, in every state, so a code of any
                   length, the placeholder and the error move neither of them. */}

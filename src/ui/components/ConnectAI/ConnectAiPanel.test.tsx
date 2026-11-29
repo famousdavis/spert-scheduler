@@ -50,7 +50,7 @@ const CONSEQUENCES =
 const CODE = "ABCDE · 1234";
 
 function sessionState(overrides: Partial<AiSessionState> = {}): AiSessionState {
-  return { sessionActive: true, aiConnected: true, consentRead: true, sessionId: "sess-panel", ...overrides };
+  return { sessionActive: true, aiConnected: true, consentRead: true, sessionId: "sess-panel", notice: null, ...overrides };
 }
 
 async function renderPanel(state: AiSessionState = sessionState()) {
@@ -308,5 +308,27 @@ describe("WI-170: the Copy buttons stay in one place", () => {
     await renderWithCode();
     expect(copyCode()).toHaveClass("text-gray-900", "dark:text-gray-100");
     expect(copyPrompt()).toHaveClass("text-gray-900", "dark:text-gray-100");
+  });
+});
+
+// v0.91.0 (owner's decision D2, 2026-11-29): when Connect AI replaced a stored session for another
+// project, the panel says so in one line, first, as a status. The words come from
+// earlierSessionNotice (pinned in ai-connectivity-utils.test.ts); here only where and whether.
+describe("ConnectAiPanel — the earlier session's line (v0.91.0)", () => {
+  const LINE =
+    "Your earlier Connect AI session was for “Alpha”, so this is a new session for “Beta”. Give your AI the new code and tell it you are now in “Beta”.";
+
+  it("shows the line as a status, before the session code, when the session state carries one", async () => {
+    await renderPanel(sessionState({ notice: LINE }));
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(LINE);
+    const text = document.body.textContent ?? "";
+    expect(text.indexOf(LINE)).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf(LINE)).toBeLessThan(text.indexOf("Session code"));
+  });
+
+  it("shows no line when there is none (control)", async () => {
+    await renderPanel();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

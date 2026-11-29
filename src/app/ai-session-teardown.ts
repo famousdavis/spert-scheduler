@@ -115,9 +115,10 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
  * that every MCP tool rejects the session id with `session_not_found`.
  *
  * @param {string} sessionId The anonymous session id to tear down.
+ * @param {string} cause What is ending it, for the failure log (sign-out unless stated).
  * @return {Promise<boolean>} True on a confirmed server teardown.
  */
-async function runServerTeardown(sessionId: string): Promise<boolean> {
+async function runServerTeardown(sessionId: string, cause: string = "Sign-out"): Promise<boolean> {
   const database = db;
   const callable = getTeardownAiSession();
   if (!database || !callable) return false;
@@ -143,12 +144,25 @@ async function runServerTeardown(sessionId: string): Promise<boolean> {
     return true;
   } catch (err) {
     console.error(
-      "[AI] Sign-out could not reach the server to end the AI session; it may " +
+      "[AI] " + cause + " could not reach the server to end the AI session; it may " +
         "stay live until it TTL-expires in 7 days unless retried:",
       err
     );
     return false;
   }
+}
+
+/**
+ * v0.91.0: end the EARLIER project's session when Connect AI starts in another project (owner's decision
+ * D2, 2026-11-29). Best effort, as Disconnect is: a failure is only logged, nothing is parked for the
+ * sign-out banner to retry (its words are about signing out), and a session that is not ended expires as
+ * before, 7 days after its last activity. It touches no local key: the caller replaces the stored id.
+ *
+ * @param {string} sessionId The earlier session's id.
+ * @return {Promise<boolean>} True on a confirmed server teardown.
+ */
+export async function endEarlierAiSession(sessionId: string): Promise<boolean> {
+  return runServerTeardown(sessionId, "Starting Connect AI in another project");
 }
 
 /**

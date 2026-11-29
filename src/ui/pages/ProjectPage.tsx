@@ -352,13 +352,19 @@ export function ProjectPage() {
       [...results.map((result) => ({ feedId: ++aiFeedIdRef.current, result })), ...prev].slice(0, 100)
     );
   }, []);
-  const { sessionState, startSession, stopSession, changePermissions } = useAiConnectivity({
+  // v0.91.0: names the earlier session's project in the Connect AI panel's one line.
+  const aiProjectName = useCallback(
+    (projectId: string) => projects.find((p) => p.id === projectId)?.name,
+    [projects]
+  );
+  const { sessionState, startSession, stopSession, changePermissions, clearNotice } = useAiConnectivity({
     project: project ?? null,
     activeScenarioId,
     workCalendar,
     applyAiBatch,
     clearAiUndoFrame,
     onResults: handleAiResults,
+    projectName: aiProjectName,
   });
   const handleConnectAiClick = useCallback(() => {
     if (sessionState.sessionActive) {
@@ -1415,7 +1421,7 @@ export function ProjectPage() {
       />
       <ConnectAiPanel
         open={showAiPanel}
-        onClose={() => setShowAiPanel(false)}
+        onClose={() => { setShowAiPanel(false); clearNotice(); }}
         sessionState={sessionState}
         onChangePermissions={changePermissions}
         onDisconnect={handleAiDisconnect}
