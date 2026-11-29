@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.91.0 — 2026-11-29
+
+### Changed
+
+- **Starting Connect AI in a different project now ends the earlier project's Connect AI session** and deletes its copy of that project from the relay, unless that session is still open in another tab. The Connect AI panel says which project the earlier session was for.
+
+### Internal
+
+- Owner's decision D2, 2026-11-29 (Approval Kit v2.3.0 review): when `startSession` finds a stored session opened for another project, it ends it through `endEarlierAiSession` (`ai-session-teardown.ts`; best effort, like Disconnect) unless a tab holds its Web Lock. A live session holds a shared lock until its local teardown (`ai-session-lock.ts`, ported from SPERT Story Map's B15 R-3); without Web Locks, a heartbeat under 90 s counts as in use. The panel's line is `earlierSessionNotice`, Story Map's B15 R-4 sentences word for word. This makes the AI Privacy Notice's §2.2 ("switching projects replaces the shared snapshot rather than adding to it") true for Scheduler.
+- Tests: 361 files and 5,912 tests before, 364 and 5,937 after: three new files (`use-ai-connectivity.earlier-session`, `ai-connectivity-utils.earlier-session`, `ai-session-lock`) and two new cases in `ConnectAiPanel`. The hook's cases were falsified by five mutations: never end, end the wrong one, no check, no lock held, lock never released.
+
 ## 0.90.0 — 2026-11-27
 
 ### Changed

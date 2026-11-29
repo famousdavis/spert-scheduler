@@ -51,7 +51,12 @@ import {
   storedSessionMatchesProject,
   opsTargetWrongProject,
   opCreatedOn,
+  isSessionInUse,
+  changesWaiting,
+  earlierSessionNotice,
 } from "./ai-connectivity-utils";
+import { holdSessionLock, queryLockedNames, sessionLockName } from "./ai-session-lock";
+import { endEarlierAiSession } from "@app/ai-session-teardown";
 
 // ── Public types ────────────────────────────────────────────────────────────
 export interface AiSessionState {
@@ -59,6 +64,11 @@ export interface AiSessionState {
   aiConnected: boolean;
   consentRead: boolean;
   sessionId: string | null;
+  /**
+   * v0.91.0: the panel's one line when this session replaced a stored session for another project
+   * (`earlierSessionNotice`), shown until the panel closes or the session ends; null otherwise.
+   */
+  notice: string | null;
 }
 
 export interface UseAiConnectivityParams {
@@ -69,6 +79,8 @@ export interface UseAiConnectivityParams {
   clearAiUndoFrame: (projectId: string) => void;
   /** Provenance feed sink — called with the per-op results after each drain. */
   onResults?: (results: AiOpResult[]) => void;
+  /** v0.91.0: a project's name by id, so the panel can name the earlier session's project. */
+  projectName?: (projectId: string) => string | undefined;
 }
 
 export interface UseAiConnectivityResult {
@@ -76,6 +88,8 @@ export interface UseAiConnectivityResult {
   startSession: (consentRead: boolean) => Promise<boolean>;
   stopSession: () => Promise<void>;
   changePermissions: (consentRead: boolean) => Promise<boolean>;
+  /** v0.91.0: forget the panel's line (the panel closed). */
+  clearNotice: () => void;
 }
 
 // ── Module-level pure helpers ────────────────────────────────────────────────
@@ -116,6 +130,21 @@ function writeConsentLocal(read: boolean): void {
   );
 }
 
+/** The stored session as `startSession` found it (v0.91.0 adds the two fields the earlier-session check reads). */
+interface ResolvedSession {
+  sessionId: string;
+  prevConsentRead: boolean | null;
+  openProductId: string | null;
+  /** The last heartbeat of whichever tab ran the session; null for a fresh id. */
+  browserConnectedAt: Date | null;
+  /** The relay's op counter for the session; 0 for a fresh id. */
+  lastSeq: number;
+}
+
+function freshSession(): ResolvedSession {
+  return { sessionId: crypto.randomUUID(), prevConsentRead: null, openProductId: null, browserConnectedAt: null, lastSeq: 0 };
+}
+
 /**
  * Resolve which session id to use: resume a live stored session, or mint a new
  * one. Returns `null` only on a hard read failure (caller aborts start).
@@ -123,29 +152,56 @@ function writeConsentLocal(read: boolean): void {
 async function resolveSessionId(
   database: Firestore,
   storedId: string | null
-): Promise<{ sessionId: string; prevConsentRead: boolean | null; openProductId: string | null } | null> {
-  if (!storedId) return { sessionId: crypto.randomUUID(), prevConsentRead: null, openProductId: null };
+): Promise<ResolvedSession | null> {
+  if (!storedId) return freshSession();
   try {
     const snap = await getDoc(doc(database, AI_SESSIONS_COL, storedId));
     if (!snap.exists()) {
       clearLastSeq(storedId);
-      return { sessionId: crypto.randomUUID(), prevConsentRead: null, openProductId: null };
+      return freshSession();
     }
     const d = snap.data();
     const storedExp = (d.expiresAt as { toDate?: () => Date } | undefined)?.toDate?.();
     if (storedExp && storedExp < new Date()) {
       clearLastSeq(storedId);
-      return { sessionId: crypto.randomUUID(), prevConsentRead: null, openProductId: null };
+      return freshSession();
     }
     return {
       sessionId: storedId,
       prevConsentRead: (d.consentRead as boolean) ?? false,
       openProductId: (d.openProductId as string) ?? null,
+      browserConnectedAt: (d.browserConnectedAt as { toDate?: () => Date } | undefined)?.toDate?.() ?? null,
+      lastSeq: typeof d.lastSeq === "number" ? d.lastSeq : 0,
     };
   } catch (err) {
     console.error("[AI] Session check failed:", err);
     return null;
   }
+}
+
+/**
+ * v0.91.0 (owner's decision D2, 2026-11-29): Connect AI is starting in a different project from the stored
+ * session's. End that earlier session on the server, and with it its Read Mode snapshot and queued edits,
+ * unless another tab still holds it (`ai-session-lock`), and return the panel's line. Best effort, like
+ * Disconnect: the teardown is not awaited, a failure is only logged, and a session that is not ended
+ * expires as before. Call it BEFORE the stored id's seq cursor is cleared: the cursor says whether the AI
+ * sent changes this browser never applied.
+ */
+async function endEarlierSession(
+  earlier: ResolvedSession,
+  openName: string,
+  projectName: ((projectId: string) => string | undefined) | undefined
+): Promise<string | null> {
+  const waiting = changesWaiting(earlier.lastSeq, getLastSeq(earlier.sessionId));
+  const held = await queryLockedNames();
+  const inUse = isSessionInUse(
+    held ? held.has(sessionLockName(earlier.sessionId)) : null,
+    earlier.browserConnectedAt,
+    new Date()
+  );
+  if (!inUse) void endEarlierAiSession(earlier.sessionId);
+  const earlierName = earlier.openProductId ? projectName?.(earlier.openProductId) : undefined;
+  return earlierSessionNotice(earlierName, openName, inUse, waiting);
 }
 
 async function createFreshSession(
@@ -261,13 +317,14 @@ function scheduleListenerRetry(
 
 // ── Hook ─────────────────────────────────────────────────────────────────────
 export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnectivityResult {
-  const { project, activeScenarioId, workCalendar, applyAiBatch, clearAiUndoFrame, onResults } = params;
+  const { project, activeScenarioId, workCalendar, applyAiBatch, clearAiUndoFrame, onResults, projectName } = params;
 
   const [sessionState, setSessionState] = useState<AiSessionState>({
     sessionActive: false,
     aiConnected: false,
     consentRead: false,
     sessionId: null,
+    notice: null,
   });
 
   // Live inputs mirrored into refs so the stable callbacks read current values.
@@ -281,6 +338,10 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
   const applyAiBatchRef = useRef(applyAiBatch);
   const clearAiUndoFrameRef = useRef(clearAiUndoFrame);
   const onResultsRef = useRef(onResults);
+  const projectNameRef = useRef(projectName);
+  // v0.91.0: releases this tab's Web Lock on the live session (ai-session-lock), so another tab's
+  // Connect AI start can tell this session is still in use.
+  const releaseLockRef = useRef<(() => void) | null>(null);
   const consentReadRef = useRef(false);
   const lastAppliedSeqRef = useRef(0);
   const cacheRef = useRef<ScenarioScheduleCache | null>(null);
@@ -310,6 +371,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
   useEffect(() => { applyAiBatchRef.current = applyAiBatch; }, [applyAiBatch]);
   useEffect(() => { clearAiUndoFrameRef.current = clearAiUndoFrame; }, [clearAiUndoFrame]);
   useEffect(() => { onResultsRef.current = onResults; }, [onResults]);
+  useEffect(() => { projectNameRef.current = projectName; }, [projectName]);
   useEffect(() => { consentReadRef.current = sessionState.consentRead; }, [sessionState.consentRead]);
 
   // ── localTeardown ────────────────────────────────────────────────────────
@@ -324,6 +386,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
     // opens a fresh frame instead of extending a torn-down one.
     const pid = productRef.current?.id;
     if (pid) clearAiUndoFrameRef.current?.(pid);
+    releaseLockRef.current?.(); releaseLockRef.current = null;
     activeSessionIdRef.current = null;
     boundProjectIdRef.current = null;
     opRetryCountRef.current = 0;
@@ -435,7 +498,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
     const onNext = (snap: DocumentSnapshot) => {
       if (!snap.exists()) {
         localTeardown();
-        setSessionState({ sessionActive: false, aiConnected: false, consentRead: false, sessionId: null });
+        setSessionState({ sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, notice: null });
         return;
       }
       sessionRetryCountRef.current = 0;
@@ -544,7 +607,10 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
       // If it was opened for a different project, recreate instead — otherwise its
       // queued edits would drain into whatever is open now (the documented "on
       // resume" path). The fresh-session branch below re-binds openProductId here.
+      // v0.91.0: and the earlier session is ended unless another tab still holds it.
+      let notice: string | null = null;
       if (prevConsentRead !== null && !storedSessionMatchesProject(resolved.openProductId, project.id)) {
+        notice = await endEarlierSession(resolved, project.name, projectNameRef.current);
         clearLastSeq(sessionId);
         sessionId = crypto.randomUUID();
         localStorage.setItem(AI_SESSION_ID_KEY, sessionId);
@@ -580,7 +646,10 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
       resubscribeOps(sessionId);
       resubscribeSession(sessionId);
       startHeartbeat(sessionId);
-      setSessionState({ sessionActive: true, aiConnected: false, consentRead, sessionId });
+      // v0.91.0: hold this session's Web Lock while it is live here; localTeardown releases it.
+      releaseLockRef.current?.();
+      releaseLockRef.current = holdSessionLock(sessionId);
+      setSessionState({ sessionActive: true, aiConnected: false, consentRead, sessionId, notice });
       if (consentRead) scheduleSnapshot();
       return true;
     } finally {
@@ -597,8 +666,13 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
     }
     localStorage.removeItem(AI_SESSION_ID_KEY);
     localStorage.removeItem(AI_CONSENT_KEY);
-    setSessionState({ sessionActive: false, aiConnected: false, consentRead: false, sessionId: null });
+    setSessionState({ sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, notice: null });
   }, [teardown]);
+
+  // v0.91.0: the panel closed, so its one line about the earlier session is no longer shown.
+  const clearNotice = useCallback(() => {
+    setSessionState((prev) => (prev.notice ? { ...prev, notice: null } : prev));
+  }, []);
 
   // ── Change permissions (Read Mode toggle) ──────────────────────────────────
   const changePermissions = useCallback(async (consentRead: boolean): Promise<boolean> => {
@@ -627,5 +701,5 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
 
   useEffect(() => () => localTeardown(), [localTeardown]);
 
-  return { sessionState, startSession, stopSession, changePermissions };
+  return { sessionState, startSession, stopSession, changePermissions, clearNotice };
 }

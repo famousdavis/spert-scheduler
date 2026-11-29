@@ -84,6 +84,57 @@ export function opsTargetWrongProject(
   return boundProjectId !== null && boundProjectId !== currentProjectId;
 }
 
+// ── v0.91.0: ending the earlier project's session ─────────────────────────────
+// Starting Connect AI in another project used to leave the earlier project's session, and its Read
+// Mode snapshot, on the relay until 7 days after the AI's last request. Since v0.91.0 startSession
+// ends it, unless another tab is still using it, and the panel says so in one line. This makes the
+// AI Privacy Notice's "switching projects replaces the shared snapshot rather than adding to it"
+// (§2.2) true for SPERT® Scheduler. Owner's decision D2, 2026-11-29 (Approval Kit v2.3.0 review).
+
+/** The relay's `isBrowserConnected` window (landing functions/src/mcp/session.ts). */
+export const BROWSER_CONNECTED_MS = 90_000;
+
+/**
+ * True when another tab is still using a stored session, so starting Connect AI here must not end it.
+ * `lockHeld` is null where Web Locks are missing (or the query failed); then a heartbeat under 90 s old
+ * counts (a live tab writes `browserConnectedAt` every 30 s). Mirrors SPERT Story Map's
+ * `isSessionInUse` (B15 R-3) without its legacy case: a heartbeat does NOT count while Web Locks work,
+ * because the commonest start is this same tab, seconds after leaving the earlier project's page,
+ * whose last heartbeat is still fresh.
+ */
+export function isSessionInUse(lockHeld: boolean | null, browserConnectedAt: Date | null, now: Date): boolean {
+  if (lockHeld !== null) return lockHeld;
+  return !!browserConnectedAt && now.getTime() - browserConnectedAt.getTime() < BROWSER_CONNECTED_MS;
+}
+
+/** The AI sent the earlier session changes this browser has not applied (its seq is past the cursor). */
+export function changesWaiting(docLastSeq: number, cursor: number): boolean {
+  return docLastSeq > cursor;
+}
+
+/**
+ * The one line the Connect AI panel shows when Connect AI started a new session and the browser's stored
+ * session was for another project. SPERT Story Map's B15 R-4 sentences word for word, approved by the
+ * owner for Scheduler on 2026-11-29. Null when the earlier project cannot be named (it was deleted, or
+ * the session predates project binding). A session still open in another tab is not ended, so its
+ * waiting changes may yet be applied there: only the ended case can say they were not.
+ */
+export function earlierSessionNotice(
+  earlierName: string | undefined,
+  openName: string,
+  inUse: boolean,
+  waiting: boolean,
+): string | null {
+  if (!earlierName) return null;
+  if (inUse) {
+    return `Your Connect AI session for “${earlierName}” is still open in another tab, so this is a new `
+      + `session for “${openName}”. Give your AI the new code.`;
+  }
+  return `Your earlier Connect AI session was for “${earlierName}”, so this is a new session for `
+    + `“${openName}”. Give your AI the new code and tell it you are now in “${openName}”.`
+    + (waiting ? ` Changes your AI sent for “${earlierName}” were not applied.` : "");
+}
+
 /**
  * WI-150 release C (Review 34, R4): the LOCAL date (`YYYY-MM-DD`, in this browser's time zone) of an
  * op document's server `createdAt` — a Firestore Timestamp, or anything with `toDate()` — or
