@@ -858,9 +858,13 @@ service cloud.firestore {
     // spertsuite_invitations: pending invitation tokens. Two-branch read
     // rule: either the invitee (matched by verified email) or the inviter
     // (the model owner) may list/get. The email_verified gate on the
-    // invitee branch protects against unverified email-password Firebase
-    // Auth identities (irrelevant today since SPERT only uses Google +
-    // Microsoft OAuth, but durable against future provider expansion).
+    // invitee branch is NOT irrelevant today: Firebase reports every
+    // microsoft.com identity unverified, work and school accounts included,
+    // so it shuts Microsoft invitees out of this read. That is why the apps
+    // never read an invitation as the invitee and claim only through the
+    // claimPendingInvitations callable, which allowlists Microsoft (this
+    // comment corrected in Scheduler v0.91.1, WI-3). It also guards against
+    // unverified email-password identities, should a provider be added.
     //
     // SECURITY MODEL — `allow write: if false` is the architectural backstop
     // for the invitation lifecycle. Two implications:

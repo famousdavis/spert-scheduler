@@ -196,7 +196,7 @@ const ARTHUR: FakeFirebaseUser = {
   email: "arthur@example.com",
   displayName: "Arthur Dent",
   photoURL: null,
-  emailVerified: false, // no invitation claim
+  emailVerified: false, // as every microsoft.com sign-in is; this suite's null claim callable skips the invitation claim (since v0.91.1 an unverified email no longer does)
   providerData: [{ providerId: "google.com" }],
 };
 const FORD: FakeFirebaseUser = { ...ARTHUR, uid: "uid-ford", email: "ford@example.com", displayName: "Ford Prefect" };

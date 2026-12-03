@@ -31,6 +31,7 @@ import { FirstRunBanner } from "./FirstRunBanner";
 import { LocalStorageWarningBanner } from "./LocalStorageWarningBanner";
 import { AiTeardownBanner } from "./AiTeardownBanner";
 import { InvitationBanner } from "./InvitationBanner";
+import type { UseInvitationLandingResult } from "@ui/hooks/useInvitationLanding";
 
 beforeEach(() => {
   localStorage.clear();
@@ -47,6 +48,15 @@ function noticeOf(text: RegExp): HTMLElement {
   return el as HTMLElement;
 }
 const ownClasses = (el: HTMLElement) => (el.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+
+/** The hook's whole result for a state, empty otherwise (v0.91.1 widened it: WI-3's six states). */
+const invite = (state: UseInvitationLandingResult["state"]): UseInvitationLandingResult => ({
+  state,
+  claimedNames: [],
+  elsewhereApps: [],
+  settled: null,
+  dismiss: vi.fn(),
+});
 
 describe("FRAME26: the app-wide notices on the frame", () => {
   it("FirstRunBanner: info, 'Got it' is the frame's dismiss, the links inherit", () => {
@@ -79,7 +89,7 @@ describe("FRAME26: the app-wide notices on the frame", () => {
   });
 
   it("InvitationBanner before sign-in: info, full width; × and the sign-in buttons keep their own look", () => {
-    render(<InvitationBanner state="pre_auth" claimedNames={[]} dismiss={vi.fn()} />);
+    render(<InvitationBanner {...invite("pre_auth")} />);
     const n = noticeOf(/invited to a SPERT® Scheduler project/);
     expect(n).toHaveClass("sf-notice", "sf-notice--info", "relative", "no-print");
     expect(n).toHaveAttribute("role", "status");
@@ -91,10 +101,26 @@ describe("FRAME26: the app-wide notices on the frame", () => {
   });
 
   it("InvitationBanner once claimed: success", () => {
-    render(<InvitationBanner state="claimed" claimedNames={["Heart of Gold"]} dismiss={vi.fn()} />);
+    render(<InvitationBanner {...invite("claimed")} claimedNames={["Heart of Gold"]} />);
     const n = noticeOf(/You now have access to/);
     expect(n).toHaveClass("sf-notice", "sf-notice--success");
     expect(n).not.toHaveClass("sf-notice--info");
     expect(ownClasses(n).filter((c) => FRAME_OWNED.test(c))).toEqual([]);
+  });
+
+  it("InvitationBanner after sign-in (WI-3): claiming is info, accepted elsewhere is success, failed is caution; the × keeps its own look", () => {
+    const cases = [
+      { props: invite("claiming"), text: /Verifying invitation/, variant: "sf-notice--info" },
+      { props: { ...invite("claimed_elsewhere"), elsewhereApps: ["SPERT Story Map"] }, text: /accepted in SPERT Story Map/, variant: "sf-notice--success" },
+      { props: { ...invite("failed"), settled: null }, text: /couldn't confirm your invitation/, variant: "sf-notice--caution" },
+    ];
+    for (const c of cases) {
+      const { unmount } = render(<InvitationBanner {...c.props} />);
+      const n = noticeOf(c.text);
+      expect(n).toHaveClass("sf-notice", c.variant, "relative", "no-print");
+      expect(ownClasses(n).filter((cls) => FRAME_OWNED.test(cls))).toEqual([]);
+      expect(screen.getByRole("button", { name: "Dismiss invitation banner" })).not.toHaveClass("sf-notice-dismiss");
+      unmount();
+    }
   });
 });

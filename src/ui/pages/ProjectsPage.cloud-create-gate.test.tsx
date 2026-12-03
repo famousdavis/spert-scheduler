@@ -53,7 +53,7 @@ interface Pending<T> {
   reject: (error: unknown) => void;
 }
 interface ClaimResult {
-  data: { claimed: string[] };
+  data: { claimed: { appId: string; modelId: string; modelName: string }[] }; // the real ClaimPendingInvitationsResult (v0.91.1)
 }
 interface HeldBuild {
   name: string;
@@ -214,7 +214,7 @@ const ARTHUR: FakeFirebaseUser = {
   email: "arthur@example.com",
   displayName: "Arthur Dent",
   photoURL: null,
-  emailVerified: false, // no invitation claim
+  emailVerified: false, // as every microsoft.com sign-in is; the invitation claim runs only while edges.claimEnabled is on (since v0.91.1 an unverified email no longer skips it)
   providerData: [],
 };
 const ARTHUR_INVITED: FakeFirebaseUser = { ...ARTHUR, emailVerified: true }; // claims, then re-fetches
@@ -325,7 +325,7 @@ async function claimEnds() {
   const claim = edges.claims.shift();
   if (!claim) throw new Error("no invitation claim is pending");
   await act(async () => {
-    claim.resolve({ data: { claimed: ["proj-invited"] } });
+    claim.resolve({ data: { claimed: [{ appId: "spertscheduler", modelId: "proj-invited", modelName: "Shared Magrathea" }] } });
   });
 }
 
@@ -683,7 +683,7 @@ describe("WI-112: each create is checked again as it commits, and refused while 
     fireEvent.click(screen.getByRole("button", { name: "Try another file" }));
     await pickImportFile("Probe Imported Project");
     await act(async () => {
-      window.dispatchEvent(new CustomEvent("spert:models-changed", { detail: { claimed: ["proj-later"] } }));
+      window.dispatchEvent(new CustomEvent("spert:models-changed", { detail: { claimed: [{ appId: "spertscheduler", modelId: "proj-later", modelName: "Later" }] } }));
     });
     await waitFor(() => expect(edges.loads).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: "Confirm Import" }));
