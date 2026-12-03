@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.91.1 — 2026-12-03
+
+### Fixed
+
+- **People who sign in with a Microsoft work or school account can now accept an invitation to a project.** Until now Scheduler never asked to accept it for them, because Microsoft accounts are never reported as having a verified email address; the invitation stayed pending and the project did not appear.
+
+- **After you sign in from an invitation link, the invitation notice now always says what happened**: "Verifying invitation…" while it is being accepted (it said "Signing you in…"), then that you now have access, or that the invitation was accepted in another SPERT® app (it used to say you had access, naming another app's project), or that no pending invitation was found for your address, or why it could not be accepted. If there is no answer within 30 seconds it says so, instead of disappearing.
+
+- **An invitation refused because the sign-in's email address is not verified no longer brings a message saying that personal Microsoft accounts are not supported**; the invitation notice explains what happened instead.
+
+### Internal
+
+- WI-3 (SPERT® Suite invitation claims, app 5 of 6, after MyScrumBudget v0.38.1, Forecaster, Story Map, AHP, GanttApp and CFD): the `emailVerified` guard is deleted from the claim, and only the guard. The claim moves to `src/ui/providers/claim-pending-invitations.ts`: rows still go out as `spert:models-changed` `{ claimed }`, unchanged and unfiltered; no rows or a refusal goes out as `spert:invite-claim-settled` (declared in `invitation-types.ts`), exactly once, settled with `.then(onAnswer, onRejection)`; only `functions/failed-precondition` is logged at debug; nothing before the call can throw out of it (R11). The personal-account toast is removed (W7).
+- `useInvitationLanding` has six states (idle, pre_auth, claiming, claimed, claimed_elsewhere, failed). It files rows on the callable's app id `spertscheduler`, never `spert-scheduler` or `scheduler`; a nameless row for this app shows as "Untitled" (R9). Both events stay gated on the invite key (R1). The sign-in edges, pre_auth to claiming and claiming to idle on a sign-out (R2), are applied during render, so lint stays at 3. The 30-second timer runs from claiming and now ends in failed. The banner's words and app names are in `src/ui/helpers/claim-wording.ts`; `mapInvitationError` is untouched (W6).
+- `InvitationBanner` is one notice whose frame variant follows the state, its root the polite live region throughout (R8); pre_auth with a signed-in user shows as claiming (R10). A reload of an invitation tab still does not bring the notice back, as since v0.42.2, though the key survives it (R19, recorded as it is). The `firestore.rules` mirror's comment that the invitation read's `email_verified` gate was "irrelevant today" is corrected (comment only).
+- Tests: 364 files and 5,937 tests before, 368 and 6,006 after. New: `claim-pending-invitations.test.ts`, `claim-wording.test.ts`, `InvitationBanner.test.tsx`, and `integration/invitation-claim-wiring.test.tsx` (the real AuthProvider, claim, hook and banner: a startup null, then an unverified Microsoft sign-in, reaches claimed). The hook test's rows and two `ProjectsPage` suites' claim answers now copy the real row shape; eight fixtures' comments no longer say an unverified email skips the claim.
+
 ## 0.91.0 — 2026-11-29
 
 ### Changed

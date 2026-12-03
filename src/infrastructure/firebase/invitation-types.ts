@@ -74,3 +74,17 @@ export interface ResendInviteInput {
 export interface ResendInviteResult {
   success: boolean;
 }
+
+/**
+ * The claim's answer when it claimed nothing, or was refused (v0.91.1, WI-3). Rows claimed still go out as
+ * `spert:models-changed` with `{ claimed }`, unchanged; every other settlement goes out as this event, exactly once.
+ * The name and the shape are the suite's, shared with every SPERT app that claims invitations.
+ *
+ * Declared here because this module imports nothing and no test mocks it (WI-3 contract note 26): a runtime name in a
+ * widely mocked module, such as `firebase.ts`, would be missing from every suite's mock of it.
+ */
+export const INVITE_CLAIM_SETTLED_EVENT = "spert:invite-claim-settled";
+
+export type InviteClaimSettledDetail =
+  | { outcome: "none"; email: string | null }
+  | { outcome: "error"; code: string };

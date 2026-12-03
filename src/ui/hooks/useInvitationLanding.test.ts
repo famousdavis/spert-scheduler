@@ -9,6 +9,12 @@ import { useAuth } from "@ui/providers/AuthProvider";
 import { useStorage } from "@ui/providers/StorageProvider";
 import { useProjectStore } from "./use-project-store";
 import { INVITE_SESSION_KEY } from "@app/constants";
+import {
+  INVITE_CLAIM_SETTLED_EVENT,
+  type InviteClaimSettledDetail,
+  type SpertModelsChangedDetail,
+} from "@infrastructure/firebase/invitation-types";
+import { authEdge, fileClaimedRows } from "./useInvitationLanding";
 
 vi.mock("@ui/providers/AuthProvider", () => ({ useAuth: vi.fn() }));
 vi.mock("@ui/providers/StorageProvider", () => ({ useStorage: vi.fn() }));
@@ -57,11 +63,23 @@ const setAuth = (user: unknown, firebaseAvailable = true) =>
     firebaseAvailable,
   } as unknown as ReturnType<typeof useAuth>);
 
-const emitModelsChanged = (claimed: { modelName: string }[]) =>
+/**
+ * The claim's rows, in the real shape (`SpertModelsChangedDetail`). Until v0.91.1 these emits carried `{ modelName }`
+ * alone; with WI-3's app filter, an appId-less row counts as another app's, so the fixture copies the type.
+ */
+type Row = SpertModelsChangedDetail["claimed"][number];
+const row = (modelName: string, appId = "spertscheduler"): Row => ({ appId, modelId: `m-${modelName}`, modelName });
+
+const emitModelsChanged = (claimed: Partial<Row>[]) =>
   act(() => {
     window.dispatchEvent(
       new CustomEvent("spert:models-changed", { detail: { claimed } }),
     );
+  });
+
+const emitSettled = (detail: InviteClaimSettledDetail | null) =>
+  act(() => {
+    window.dispatchEvent(new CustomEvent(INVITE_CLAIM_SETTLED_EVENT, { detail }));
   });
 
 beforeEach(() => {
@@ -156,11 +174,11 @@ describe("useInvitationLanding", () => {
       const { hook } = await loadWithUrl("?invite=tok-123");
       const { result } = renderHook(() => hook());
 
-      emitModelsChanged([{ modelName: "Apollo" }, { modelName: "Gemini" }]);
+      emitModelsChanged([row("Apollo"), row("Gemini")]);
 
       expect(result.current.state).toBe("claimed");
       expect(result.current.claimedNames).toEqual(["Apollo", "Gemini"]);
-      // Consumed, so a reload cannot re-enter the flow from a stale key.
+      // Consumed, so a late event cannot bring a second banner (Lesson 59).
       expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBeNull();
     });
 
@@ -170,7 +188,7 @@ describe("useInvitationLanding", () => {
       const { hook } = await loadWithUrl("");
       const { result } = renderHook(() => hook());
 
-      emitModelsChanged([{ modelName: "Apollo" }]);
+      emitModelsChanged([row("Apollo")]);
 
       expect(result.current.state).toBe("idle");
       expect(result.current.claimedNames).toEqual([]);
@@ -192,24 +210,24 @@ describe("useInvitationLanding", () => {
       const { result, unmount } = renderHook(() => hook());
       unmount();
 
-      emitModelsChanged([{ modelName: "Apollo" }]);
+      emitModelsChanged([row("Apollo")]);
       expect(result.current.state).toBe("pre_auth"); // last rendered value, unchanged
     });
   });
 
   describe("30-second grace timer", () => {
-    it("falls back to idle and consumes the key when a signed-in claim never arrives", async () => {
+    it("fails with the timeout wording and consumes the key when a signed-in claim never answers (WI-3: from claiming)", async () => {
       vi.useFakeTimers();
       setAuth({ uid: "u1" });
       const { hook } = await loadWithUrl("?invite=tok-123");
       const { result } = renderHook(() => hook());
-      expect(result.current.state).toBe("pre_auth");
+      expect(result.current.state).toBe("claiming");
 
       act(() => { vi.advanceTimersByTime(30_000); });
 
-      expect(result.current.state).toBe("idle");
-      // Lesson 59: without this, a reload re-enters pre_auth from the stale key and the
-      // banner loops.
+      expect(result.current.state).toBe("failed");
+      expect(result.current.settled).toBeNull();
+      // Lesson 59: consumed, so a late answer cannot bring a second banner.
       expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBeNull();
     });
 
@@ -232,7 +250,35 @@ describe("useInvitationLanding", () => {
       const { result } = renderHook(() => hook());
 
       act(() => { vi.advanceTimersByTime(29_999); });
-      expect(result.current.state).toBe("pre_auth");
+      expect(result.current.state).toBe("claiming");
+    });
+
+    it("a settlement cancels the timer: 30 s later the answer's failure is still the one shown", async () => {
+      vi.useFakeTimers();
+      setAuth({ uid: "u1" });
+      const { hook } = await loadWithUrl("?invite=tok-123");
+      const { result } = renderHook(() => hook());
+      emitSettled({ outcome: "none", email: "a@b.c" });
+
+      act(() => { vi.advanceTimersByTime(60_000); });
+      expect(result.current.state).toBe("failed");
+      expect(result.current.settled).toEqual({ outcome: "none", email: "a@b.c" });
+    });
+
+    it("starts from sign-in, not from landing: signed out for a minute, then signed in, it fires 30 s after the sign-in", async () => {
+      vi.useFakeTimers();
+      setAuth(null);
+      const { hook } = await loadWithUrl("?invite=tok-123");
+      const { result, rerender } = renderHook(() => hook());
+      act(() => { vi.advanceTimersByTime(60_000); });
+
+      setAuth({ uid: "u1" });
+      rerender();
+      expect(result.current.state).toBe("claiming");
+      act(() => { vi.advanceTimersByTime(29_999); });
+      expect(result.current.state).toBe("claiming");
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(result.current.state).toBe("failed");
     });
   });
 
@@ -250,10 +296,178 @@ describe("useInvitationLanding", () => {
     it("works from the claimed state too", async () => {
       const { hook } = await loadWithUrl("?invite=tok-123");
       const { result } = renderHook(() => hook());
-      emitModelsChanged([{ modelName: "Apollo" }]);
+      emitModelsChanged([row("Apollo")]);
 
       act(() => result.current.dismiss());
       expect(result.current.state).toBe("idle");
     });
+  });
+});
+
+// -- WI-3 (v0.91.1): the claim's every outcome ------------------------------------------------------------
+
+describe("WI-3: filing the claim's rows (fileClaimedRows, pure)", () => {
+  it("no rows files nothing", () => {
+    expect(fileClaimedRows([])).toBeNull();
+  });
+
+  it("only this app's rows (appId 'spertscheduler') are claimed here, by name, in order", () => {
+    expect(fileClaimedRows([row("Story", "spertstorymap"), row("Apollo"), row("Gemini")])).toEqual({
+      state: "claimed",
+      names: ["Apollo", "Gemini"],
+    });
+  });
+
+  it("a row carrying the consent id 'spert-scheduler' or Connect AI's 'scheduler' is another app's (note 4)", () => {
+    expect(fileClaimedRows([row("A", "spert-scheduler")])).toEqual({ state: "claimed_elsewhere", apps: ["spert-scheduler"] });
+    expect(fileClaimedRows([row("A", "scheduler")])).toEqual({ state: "claimed_elsewhere", apps: ["scheduler"] });
+  });
+
+  it("other apps' rows name each app once, in claim order, as the invitation email does", () => {
+    const rows = [row("A", "spertstorymap"), row("B", "myscrumbudget"), row("C", "spertstorymap")];
+    expect(fileClaimedRows(rows)).toEqual({ state: "claimed_elsewhere", apps: ["SPERT Story Map", "MyScrumBudget"] });
+  });
+
+  it("R9: an empty, blank or missing name is claimed as \"Untitled\"", () => {
+    const rows: Partial<Row>[] = [row(""), row("   "), { appId: "spertscheduler", modelId: "m" }, row("Apollo")];
+    expect(fileClaimedRows(rows)).toEqual({ state: "claimed", names: ["Untitled", "Untitled", "Untitled", "Apollo"] });
+  });
+});
+
+describe("WI-3: the sign-in edges (authEdge, pure)", () => {
+  it("pre_auth with a user moves to claiming; claiming without one goes idle (R2); nothing else moves", () => {
+    expect(authEdge({ state: "pre_auth" }, true)).toEqual({ state: "claiming" });
+    expect(authEdge({ state: "claiming" }, false)).toEqual({ state: "idle" });
+    expect(authEdge({ state: "pre_auth" }, false)).toBeNull();
+    expect(authEdge({ state: "claiming" }, true)).toBeNull();
+    expect(authEdge({ state: "failed", settled: null }, false)).toBeNull();
+    expect(authEdge({ state: "claimed", names: ["A"] }, false)).toBeNull();
+    expect(authEdge({ state: "idle" }, true)).toBeNull();
+  });
+});
+
+describe("WI-3: the hook's outcomes", () => {
+  it("rows for this app reach claimed with only this app's names, and consume the key", async () => {
+    const { hook } = await loadWithUrl("?invite=tok-123");
+    const { result } = renderHook(() => hook());
+    emitModelsChanged([row("Story", "spertstorymap"), row("Apollo")]);
+    expect(result.current.state).toBe("claimed");
+    expect(result.current.claimedNames).toEqual(["Apollo"]);
+    expect(result.current.elsewhereApps).toEqual([]);
+    expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBeNull();
+  });
+
+  it("rows for other apps only reach claimed_elsewhere, and consume the key", async () => {
+    const { hook } = await loadWithUrl("?invite=tok-123");
+    const { result } = renderHook(() => hook());
+    emitModelsChanged([row("Story", "spertstorymap"), row("Mine", "spert-scheduler")]);
+    expect(result.current.state).toBe("claimed_elsewhere");
+    expect(result.current.elsewhereApps).toEqual(["SPERT Story Map", "spert-scheduler"]);
+    expect(result.current.claimedNames).toEqual([]);
+    expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBeNull();
+  });
+
+  it("R9: a nameless row for this app is claimed, as \"Untitled\", and the key is consumed", async () => {
+    const { hook } = await loadWithUrl("?invite=tok-123");
+    const { result } = renderHook(() => hook());
+    emitModelsChanged([{ appId: "spertscheduler", modelId: "m1" }]);
+    expect(result.current.state).toBe("claimed");
+    expect(result.current.claimedNames).toEqual(["Untitled"]);
+    expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBeNull();
+  });
+
+  it("no rows (settled none) reaches failed with the answer, and consumes the key", async () => {
+    setAuth({ uid: "u1" });
+    const { hook } = await loadWithUrl("?invite=tok-123");
+    const { result } = renderHook(() => hook());
+    emitSettled({ outcome: "none", email: "ford@example.com" });
+    expect(result.current.state).toBe("failed");
+    expect(result.current.settled).toEqual({ outcome: "none", email: "ford@example.com" });
+    expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBeNull();
+  });
+
+  it("a refusal (settled error) reaches failed with its code", async () => {
+    setAuth({ uid: "u1" });
+    const { hook } = await loadWithUrl("?invite=tok-123");
+    const { result } = renderHook(() => hook());
+    emitSettled({ outcome: "error", code: "functions/unavailable" });
+    expect(result.current.state).toBe("failed");
+    expect(result.current.settled).toEqual({ outcome: "error", code: "functions/unavailable" });
+  });
+
+  it("R1: without the invite key, neither event shows anything — rows or settlement", async () => {
+    setAuth({ uid: "u1" });
+    const { hook } = await loadWithUrl("");
+    const { result } = renderHook(() => hook());
+    emitSettled({ outcome: "none", email: "ford@example.com" });
+    expect(result.current.state).toBe("idle");
+    emitSettled({ outcome: "error", code: "functions/internal" });
+    expect(result.current.state).toBe("idle");
+    emitModelsChanged([row("Story", "spertstorymap")]);
+    expect(result.current.state).toBe("idle");
+  });
+
+  it("a settlement with no detail changes nothing and keeps the key", async () => {
+    const { hook } = await loadWithUrl("?invite=tok-123");
+    const { result } = renderHook(() => hook());
+    emitSettled(null);
+    expect(result.current.state).toBe("pre_auth");
+    expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBe("tok-123");
+  });
+
+  it("the ordering trap: a settlement while still pre_auth reaches failed, and the sign-in after it does not overwrite it", async () => {
+    setAuth(null);
+    const { hook } = await loadWithUrl("?invite=tok-123");
+    const { result, rerender } = renderHook(() => hook());
+    expect(result.current.state).toBe("pre_auth");
+
+    emitSettled({ outcome: "none", email: null });
+    expect(result.current.state).toBe("failed");
+
+    setAuth({ uid: "u1" });
+    rerender();
+    expect(result.current.state).toBe("failed");
+    expect(result.current.settled).toEqual({ outcome: "none", email: null });
+  });
+
+  it("the ordering trap for rows: claimed while still pre_auth stays claimed after the sign-in", async () => {
+    setAuth(null);
+    const { hook } = await loadWithUrl("?invite=tok-123");
+    const { result, rerender } = renderHook(() => hook());
+    emitModelsChanged([row("Apollo")]);
+    setAuth({ uid: "u1" });
+    rerender();
+    expect(result.current.state).toBe("claimed");
+    expect(result.current.claimedNames).toEqual(["Apollo"]);
+  });
+
+  it("a sign-in moves pre_auth to claiming, keeping the key", async () => {
+    setAuth(null);
+    const { hook } = await loadWithUrl("?invite=tok-123");
+    const { result, rerender } = renderHook(() => hook());
+    setAuth({ uid: "u1" });
+    rerender();
+    expect(result.current.state).toBe("claiming");
+    expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBe("tok-123");
+  });
+
+  it("R2: a sign-out during claiming goes idle and consumes the key", async () => {
+    setAuth({ uid: "u1" });
+    const { hook } = await loadWithUrl("?invite=tok-123");
+    const { result, rerender } = renderHook(() => hook());
+    expect(result.current.state).toBe("claiming");
+    setAuth(null);
+    rerender();
+    expect(result.current.state).toBe("idle");
+    expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBeNull();
+  });
+
+  it("dismiss from failed returns to idle", async () => {
+    const { hook } = await loadWithUrl("?invite=tok-123");
+    const { result } = renderHook(() => hook());
+    emitSettled({ outcome: "error", code: "functions/internal" });
+    act(() => result.current.dismiss());
+    expect(result.current.state).toBe("idle");
+    expect(result.current.settled).toBeNull();
   });
 });

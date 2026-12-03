@@ -92,6 +92,8 @@ export function Layout() {
         <InvitationBanner
           state={invite.state}
           claimedNames={invite.claimedNames}
+          elsewhereApps={invite.elsewhereApps}
+          settled={invite.settled}
           dismiss={invite.dismiss}
         />
         {/* B-04: shown regardless of invite state — a failed AI-session teardown is a

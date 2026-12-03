@@ -29,12 +29,11 @@ import {
   auth,
   db,
   isFirebaseAvailable,
-  getClaimPendingInvitations,
 } from "@infrastructure/firebase/firebase";
 import { sanitizeForFirestore } from "@infrastructure/firebase/firestore-sanitize";
-import type { SpertModelsChangedDetail } from "@infrastructure/firebase/invitation-types";
 import { runSignOutCleanup } from "@infrastructure/persistence/sign-out-cleanup-registry";
 import { classifyPopupError, SIGN_IN_POPUP_BLOCKED } from "./auth-errors";
+import { claimPendingInvitationsAndNotify } from "./claim-pending-invitations";
 import {
   TOS_VERSION,
   PRIVACY_POLICY_VERSION,
@@ -42,8 +41,6 @@ import {
   LS_TOS_ACCEPTED_VERSION,
   LS_TOS_WRITE_PENDING,
 } from "@app/legal-constants";
-import { INVITE_SESSION_KEY } from "@app/constants";
-import { INVITATIONS_ENABLED } from "@app/featureFlags";
 import { denormalizeLastFirst } from "@ui/helpers/auth-name";
 import { toast } from "@ui/hooks/use-notification-store";
 
@@ -256,60 +253,6 @@ async function writeUserProfiles(fbUser: FirebaseUser): Promise<void> {
 }
 
 /**
- * Fire-and-forget call to claim any pending invitations for the just-signed-in
- * user, then dispatch a `spert:models-changed` event so the project store
- * can re-fetch and the InvitationBanner can transition to its claimed state.
- *
- * Bails when:
- *  - Feature flag is off (PR 3 hasn't shipped yet)
- *  - Email is not verified (Cloud Function rejects unverified accounts; we
- *    short-circuit to avoid the round-trip and only toast on the failed-precondition
- *    code path that arrives via an invite link)
- *  - Functions SDK isn't initialized (local-only mode)
- */
-async function runClaimPendingInvitations(
-  callable: NonNullable<ReturnType<typeof getClaimPendingInvitations>>
-): Promise<void> {
-  try {
-    const res = await callable({});
-    const claimed = res.data?.claimed ?? [];
-    if (claimed.length > 0) {
-      window.dispatchEvent(
-        new CustomEvent<SpertModelsChangedDetail>("spert:models-changed", {
-          detail: { claimed },
-        })
-      );
-    }
-  } catch (err) {
-    const code = (err as { code?: string }).code ?? "unknown";
-    console.error("claimPendingInvitations failed:", code);
-    // Lesson 26: only toast when the user arrived via invite link — otherwise
-    // a normal sign-in by a Microsoft personal account would surface a
-    // confusing error message about a feature they didn't try to use.
-    if (
-      code === "functions/failed-precondition" &&
-      sessionStorage.getItem(INVITE_SESSION_KEY)
-    ) {
-      toast.error(
-        "Could not verify your email address. Microsoft personal accounts" +
-          " (@outlook.com, @hotmail.com) are not supported for invitations."
-      );
-    }
-  }
-}
-
-function claimPendingInvitationsAndNotify(firebaseUser: FirebaseUser): void {
-  if (!INVITATIONS_ENABLED) return;
-  if (!firebaseUser.emailVerified) return;
-  const callable = getClaimPendingInvitations();
-  if (!callable) return;
-  // Fire-and-forget — the callback returns void and we don't await the result.
-  runClaimPendingInvitations(callable).catch(() => {
-    /* runClaimPendingInvitations handles its own errors. */
-  });
-}
-
-/**
  * Handle an `onAuthStateChanged(null)` event. Extracted from the callback so the
  * callback stays under the cognitive-complexity lint limit.
  *
@@ -445,6 +388,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         }
 
+        // Fire and forget, BEFORE setUser below: the answer reaches useInvitationLanding as a window event, possibly
+        // while it is still `pre_auth` (WI-3). Since v0.91.1 it no longer skips an unverified email: every
+        // microsoft.com sign-in is unverified, and the server decides (claim-pending-invitations.ts).
         claimPendingInvitationsAndNotify(firebaseUser);
       } else {
         await handleNullAuthState();

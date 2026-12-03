@@ -227,7 +227,7 @@ const ARTHUR: FakeFirebaseUser = {
   email: "arthur@example.com",
   displayName: "Arthur Dent",
   photoURL: null,
-  emailVerified: false, // no invitation claim
+  emailVerified: false, // as every microsoft.com sign-in is; the invitation claim runs only while edges.claimEnabled is on (since v0.91.1 an unverified email no longer skips it)
   providerData: [],
 };
 const ARTHUR_INVITED: FakeFirebaseUser = { ...ARTHUR, emailVerified: true }; // claims, then re-fetches

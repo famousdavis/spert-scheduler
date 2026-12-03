@@ -55,7 +55,7 @@ interface PendingLoad extends Pending<CloudLoad> {
   kind: LoadKind;
 }
 interface ClaimResult {
-  data: { claimed: string[] };
+  data: { claimed: { appId: string; modelId: string; modelName: string }[] }; // the real ClaimPendingInvitationsResult (v0.91.1)
 }
 interface FirebaseEdges {
   emit: ((user: FakeFirebaseUser | null) => Promise<void>) | null;
@@ -217,7 +217,7 @@ const ARTHUR: FakeFirebaseUser = {
   email: "arthur@example.com",
   displayName: "Arthur Dent",
   photoURL: null,
-  emailVerified: false, // no invitation claim
+  emailVerified: false, // as every microsoft.com sign-in is; the invitation claim runs only while edges.claimEnabled is on (since v0.91.1 an unverified email no longer skips it)
   providerData: [],
 };
 const ARTHUR_INVITED: FakeFirebaseUser = { ...ARTHUR, emailVerified: true }; // claims, then re-fetches
@@ -321,7 +321,7 @@ async function claimEnds() {
   const claim = edges.claims.shift();
   if (!claim) throw new Error("no invitation claim is pending");
   await act(async () => {
-    claim.resolve({ data: { claimed: ["proj-invited"] } });
+    claim.resolve({ data: { claimed: [{ appId: "spertscheduler", modelId: "proj-invited", modelName: "Shared Magrathea" }] } });
   });
   await settle();
 }

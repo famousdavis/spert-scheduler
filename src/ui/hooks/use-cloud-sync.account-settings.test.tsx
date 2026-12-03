@@ -198,7 +198,7 @@ const ARTHUR: FakeFirebaseUser = {
   email: "arthur@example.com",
   displayName: "Arthur Dent",
   photoURL: null,
-  emailVerified: false, // no invitation claim
+  emailVerified: false, // as every microsoft.com sign-in is; this suite's null claim callable skips the invitation claim (since v0.91.1 an unverified email no longer does)
   providerData: [{ providerId: "google.com" }],
 };
 /** Scheduler's default trial count — checked below, so that a save of it cannot pass for another value. */

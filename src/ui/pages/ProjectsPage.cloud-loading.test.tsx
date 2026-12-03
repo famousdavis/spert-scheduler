@@ -128,7 +128,7 @@ const ARTHUR: FakeFirebaseUser = {
   email: "arthur@example.com",
   displayName: "Arthur Dent",
   photoURL: null,
-  emailVerified: false, // skips the invitation claim, which is not under test
+  emailVerified: false, // as every microsoft.com sign-in is; the null claim callable skips the invitation claim, which is not under test (since v0.91.1 an unverified email no longer does)
   providerData: [],
 };
 
