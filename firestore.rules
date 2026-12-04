@@ -172,8 +172,8 @@ service cloud.firestore {
     // shareProject() helper (which did a full-collection getDocs scan).
     match /ganttapp_profiles/{userId} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow list: if false;
+      allow write: if isAuth() && request.auth.uid == userId && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /ganttapp_settings/{userId} {
       allow read, write: if isAuth() && request.auth.uid == userId;
@@ -268,8 +268,8 @@ service cloud.firestore {
     }
     match /spertstorymap_profiles/{uid} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
-      allow write: if isAuth() && request.auth.uid == uid;
+      allow list: if false;
+      allow write: if isAuth() && request.auth.uid == uid && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /spertstorymap_settings/{uid} {
       allow read, write: if isAuth() && request.auth.uid == uid;
@@ -386,8 +386,8 @@ service cloud.firestore {
     // even if this rule is regressed in the future.
     match /spertscheduler_profiles/{userId} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow list: if false;
+      allow write: if isAuth() && request.auth.uid == userId && (request.method == 'delete' || profileEmailMatchesToken());
     }
     // v0.22.2 security fix (L2): added hasOnly() to prevent arbitrary field writes
     // v0.28.0: added targetFinishGreenPct, targetFinishAmberPct
@@ -486,8 +486,8 @@ service cloud.firestore {
     // through sendInvitationEmail (Cloud Function, Admin SDK, bypasses rules).
     match /spertforecaster_profiles/{uid} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
-      allow write: if isAuth() && request.auth.uid == uid;
+      allow list: if false;
+      allow write: if isAuth() && request.auth.uid == uid && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /spertforecaster_settings/{uid} {
       allow read, write: if isAuth() && request.auth.uid == uid;
@@ -559,13 +559,6 @@ service cloud.firestore {
                     // Pre-existing, not a regression. Same construct the
                     // spertAhpProjectFields() block below already uses.
                     //
-                    // Denies nothing the app does: the ordinary editor save is
-                    // SAVE_PROJECT_MERGE_SET in MyScrumBudget's firestoreRepo.ts
-                    // (seven content fields since v0.42.0, nine before it; none
-                    // of these five), and the paths
-                    // that DO write them, createProject and importAll, also
-                    // claim `owner`/`members` and were already denied here.
-                    //
                     // v2.5.38: `_costSnapshot` joins the set, taking it to
                     // SEVEN. ⚠️ It is the first member that is CONTENT, not
                     // provenance — the paragraph above is dated and describes
@@ -580,6 +573,13 @@ service cloud.firestore {
                     // explicit null on create and import — an explicit null is
                     // a PRESENT key, so without the allowlist entry above every
                     // cloud create and import is denied.
+                    //
+                    // Denies nothing the app does: the ordinary editor save is
+                    // SAVE_PROJECT_MERGE_SET in MyScrumBudget's firestoreRepo.ts
+                    // (seven content fields since v0.42.0, nine before it; none
+                    // of these five), and the paths
+                    // that DO write them, createProject and importAll, also
+                    // claim `owner`/`members` and were already denied here.
                     //
                     // `order` is no longer written by the app (MyScrumBudget
                     // v0.42.0). It stays allowlisted because removing it BEFORE
@@ -623,8 +623,8 @@ service cloud.firestore {
     // myscrumbudget_profiles directly.
     match /myscrumbudget_profiles/{userId} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow list: if false;
+      allow write: if isAuth() && request.auth.uid == userId && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /myscrumbudget_settings/{userId} {
       allow read, write: if isAuth() && request.auth.uid == userId;
@@ -704,8 +704,8 @@ service cloud.firestore {
     // and never reads spertcfd_profiles directly.
     match /spertcfd_profiles/{userId} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow list: if false;
+      allow write: if isAuth() && request.auth.uid == userId && (request.method == 'delete' || profileEmailMatchesToken());
     }
     // ── SPERT-CFD Per-User Settings ──
     // v0.12.2 (L-2): added keys().hasOnly() to prevent arbitrary field
@@ -837,14 +837,14 @@ service cloud.firestore {
     // v0.7.2 security fix (audit finding 3.6, Option B): replaced `allow read`
     // with get + limit-constrained list. Blocks bulk enumeration of the
     // profiles collection by any authenticated Firebase user (shared auth
-    // tenant with the rest of the SPERT suite). The share-by-email flow in
-    // SharingSection still works because its query is limit(1)-constrained.
-    // Does not prevent one-email-at-a-time probing — that's acknowledged as
-    // a deliberate tradeoff for share-by-email UX without a Cloud Function.
+    // tenant with the rest of the SPERT suite). Superseded by SH-2: listing
+    // is now refused outright (`allow list: if false`), so reads are get by
+    // uid only and no one-email-at-a-time lookup remains. SharingSection's
+    // legacy lookup is dead (INVITATIONS_ENABLED is a compile-time true).
     match /spertahp_profiles/{uid} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
-      allow write: if isAuth() && request.auth.uid == uid;
+      allow list: if false;
+      allow write: if isAuth() && request.auth.uid == uid && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /spertahp_settings/{uid} {
       allow read, write: if isAuth() && request.auth.uid == uid;
@@ -884,10 +884,10 @@ service cloud.firestore {
     // resource.data.emailSendCount + 1` constraint on the new write rule.
     //
     // spertsuite_profiles: cross-app profile mirror. Each app writes its
-    // own user's profile here on sign-in (alongside its app-specific
-    // _profiles doc). The list rule is limit(1)-constrained — same
-    // pattern as spertahp_profiles — to prevent bulk enumeration while
-    // permitting one-email-at-a-time lookups inside Cloud Functions.
+    // own user's profile here on sign-in. Member lists read it by uid as a
+    // fallback; nothing resolves identity from it (SH-1, landing v2.6.3).
+    // Writes carry the signer's own email (A-03, profileEmailMatchesToken())
+    // and no client may list any *_profiles collection (SH-2).
     //
     // spertsuite_rate_limits: per-user invitation send counters
     // ({ date: ISO string, count: number }, resets when date rolls over).
@@ -911,8 +911,8 @@ service cloud.firestore {
     }
     match /spertsuite_profiles/{uid} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
-      allow write: if isAuth() && request.auth.uid == uid;
+      allow list: if false;
+      allow write: if isAuth() && request.auth.uid == uid && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /spertsuite_rate_limits/{uid} {
       allow read, write: if false;
@@ -951,6 +951,15 @@ service cloud.firestore {
     //   - A sessionId-holder can tamper consentRead / openProductId /
     //     heartbeat fields — accepted under the capability-token model.
     //   - list is disabled everywhere to prevent enumeration of tokens.
+    //   - AI-4 (landing 2.15.11): a session has a HARD LIFETIME of 30 days
+    //     from createdAt, however much it is used. createdAt must be the
+    //     server's time on create, no browser update is accepted once the 30
+    //     days are up, and expiresAt can never be put more than 8 days ahead
+    //     (the apps write 7), so a sessionId-holder cannot outlive the TTL.
+    //     The 30 is also SESSION_MAX_AGE_DAYS in functions/src/mcp/session.ts
+    //     (the MCP server refuses an older session; the hourly
+    //     expireAiSessions sweep deletes it), and the guard
+    //     src/guards/ai-session-lifetime.test.ts holds the two equal.
     match /anonymous_sessions/{sessionId} {
       // Create: the 9 required browser-owned fields, plus an OPTIONAL appId
       // (hasOnly-allowed, not hasAll-required, for the rollout window — old
@@ -977,7 +986,13 @@ service cloud.firestore {
         // deployed BEFORE this relaxation reaches production.
         && request.resource.data.consentWrite is bool
         && request.resource.data.consentRead is bool
-        && request.resource.data.lastSeq == 0;
+        && request.resource.data.lastSeq == 0
+        // AI-4: the lifetime is counted from createdAt, so it must be the
+        // server's clock (serverTimestamp(), which all three apps send), not
+        // a value the browser chose.
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(8, 'd');
       allow get: if true;
       allow list: if false;
       // Browser may update only heartbeat fields, openProductId, and
@@ -991,7 +1006,15 @@ service cloud.firestore {
           !request.resource.data.diff(resource.data).affectedKeys()
             .hasAny(['consentRead'])
           || request.resource.data.consentRead is bool
-        );
+        )
+        // AI-4: nothing after the hard lifetime. A refused resume or
+        // heartbeat is how Story Map and Scheduler learn to start afresh.
+        // A createdAt that is not a timestamp errors here, and so denies.
+        && request.time < resource.data.createdAt + duration.value(30, 'd')
+        // Checked on the whole document, so it holds whether or not this
+        // write moves expiresAt (the apps' heartbeats send now + 7 days).
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(8, 'd');
       allow delete: if false; // teardownAiSession callable uses Admin SDK
       match /ops/{opId} {
         allow get, list: if true;
@@ -1010,6 +1033,12 @@ service cloud.firestore {
       // Admin-only: generatePairingCode + resolve_session_code use the
       // Admin SDK (bypasses rules). No browser access.
       allow read, write: if false;
+    }
+
+    // A-03 (landing, profile email binding): a profile's email is the signed-in
+    // account's own, compared case-insensitively. Used by all eight *_profiles blocks.
+    function profileEmailMatchesToken() {
+      return request.resource.data.email.lower() == request.auth.token.get('email', '').lower();
     }
   }
 }
