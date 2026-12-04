@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.91.3 — 2026-12-03
+
+Internal only — no functional, data, or interface changes. The app behaves identically to 0.91.2.
+
+### Internal
+
+- **The tools that check, test and build Scheduler are updated; none of them ships in the app.** ESLint goes from 10.4.0 to 10.12.0, typescript-eslint from 8.59.4 to 8.71.1, eslint-plugin-react-refresh from 0.5.2 to 0.5.7, globals from 17.6.0 to 17.13.0, fast-check from 4.8.0 to 4.10.2, `@testing-library/react` from 16.3.2 to 16.3.3, `@testing-library/jest-dom` from 6.9.1 to 6.10.0, `@types/node` from 24.12.2 to 24.19.1, and Vite from 7.3.6 to 7.3.7. Each is now pinned exactly; three were ranges, which an install could have moved to a release still inside the 60-day window.
+
+- **recharts and `@types/react` are now pinned exactly to the versions already installed, 3.10.1 and 19.3.0.** They were `^3.10.1` and `^19.3.0`, which admitted 3.11.3 and 19.3.3, both still inside the window. Neither moves.
+
+- source-map-js, which the style and test tools use, moves from 1.2.1 to 1.2.2.
+
+- **The dependency audit now lists 39 distinct advisories, down from 45: Vite's five and source-map-js's one are cleared, and none is added.** All six were in development tools; the 11 in packages the app itself installs are unchanged, and none of those 11 reaches the built app.
+
+- **Two of these arrived shortly before their 60 days, by the owner's decision on 2026-12-03, as in two other SPERT® Suite apps the same night.** Vite 7.3.7 was published 2026-10-06 at 05:11:19 UTC and clears the window 2026-12-05 at 05:11 UTC. typescript-eslint 8.71.1 and its ten `@typescript-eslint` packages were published 2026-10-05 between 17:08:04 and 17:09:59 UTC and clear it 2026-12-04 at 17:10 UTC. Both are development tools only. Every other version that moved was published on or before 2026-10-05.
+
+- ESLint's result cache moved across major versions with it (file-entry-cache 8 to 11, flat-cache 4 to 6, keyv 4 to 5), bringing nine small packages of its own and dropping json-buffer. This is deliberate: it is what ESLint 10.12.0 asks for.
+
+- **eslint-plugin-sonarjs stays at 4.0.3.** Every release since then adds rules to its recommended set, which this project uses, and on 4.2.2 they report 134 new findings, 131 of them in test files and the other 3 on regular expressions. Whether to adopt those rules is a decision of its own. Lint still reports exactly the three accepted findings.
+
 ## 0.91.2 — 2026-12-03
 
 Internal only — no functional, data, or interface changes. The app behaves identically to 0.91.1.
