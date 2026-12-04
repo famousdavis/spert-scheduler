@@ -13,6 +13,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.91.2",
+    date: "2026-12-03",
+    sections: [
+      {
+        title: "Internal",
+        items: [
+          "Internal only — no functional, data, or interface changes. The app behaves identically to 0.91.1.",
+          "The reference-only copy of the Firestore rules is back in step with the canonical one. This project keeps a copy of the suite-wide Firestore security rules. It is never deployed — the canonical file lives in the landing-page project and is released from there — but two tests read it from disk, which is why it has to stay in step. It is a test fixture, so this release changes nothing a user sees or does.",
+          "Three landing-page rules releases reach the copy. Landing-page 2.15.11 (AI-4) ends a Connect AI session 30 days after it starts and keeps its expiry no more than 8 days ahead. Landing-page 2.15.12 (SH-2) refuses any listing of the eight apps' profile collections. Landing-page 2.15.13 (A-03) lets a signed-in person write their profile only when its email is the one their sign-in carries. All three are already live: production enforces the landing-page file, not this copy.",
+          "The copy now carries the canonical file's rule body, comments included, with two deliberate exceptions kept: the comment that sets out the three emulator checks behind the note on writing a missing field as `null`, and 0.91.1's correction to the invitations comment (Firebase reports every Microsoft identity unverified, so the verified-email check is not irrelevant today). The copy's own preamble is unchanged. The comment block that sat in a different place now follows the canonical order.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.91.1",
     date: "2026-12-03",
     sections: [
