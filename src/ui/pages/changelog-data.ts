@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.91.4",
+    date: "2026-12-04",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "A project saved by an older version is now stored in the current format the first time your projects load. When Scheduler loads a project from cloud storage that was saved in an older format, it upgrades the project and saves the upgrade. Until now cloud storage refused that save every time, because it named two internal fields cloud storage does not accept, and the refusal was only logged (0.78.0). So an old project was stored in the current format only when a change to it was next saved, and every time your projects loaded, Scheduler asked cloud storage again for a save it refuses.",
+          "The save now leaves those two fields out. The first time an owner or an editor of such a project loads their projects, Scheduler saves it once in the current format; once that save is stored, it is not tried again. The save holds the same project you see on screen; nothing in it changes. A viewer's load does not try the save, since cloud storage would refuse it, and the project still opens as before.",
+          "As with any change saved since 0.81.0, a tab still running an older version stops showing such a project once it is saved; reload that tab and the project is back.",
+        ],
+      },
+      {
+        title: "Internal",
+        items: [
+          "The tests that pinned the refused save now pin it being let through for an owner or an editor, naming neither internal field, and not being tried for anyone else. A save that is still refused for some other reason is only logged, never reported, as 0.78.0 decided.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.91.3",
     date: "2026-12-03",
     sections: [
