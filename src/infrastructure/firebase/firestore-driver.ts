@@ -111,6 +111,17 @@ function invalidDocResult(
 }
 
 /**
+ * Whether the signed-in user may update this stored project: the rules' update statement admits only its owner and its
+ * editors (`members[uid]`). A load's upgrade save is tried only then (WI-128, option A): a viewer's would be refused,
+ * and so would a role this build does not know, or none.
+ */
+function mayUpdateProject(raw: Record<string, unknown>, uid: string): boolean {
+  const members = raw.members as Record<string, unknown> | null | undefined;
+  const role = members?.[uid];
+  return role === "owner" || role === "editor";
+}
+
+/**
  * Firestore project storage driver.
  * All methods require an active Firestore connection (db !== null).
  */
@@ -248,20 +259,25 @@ export class FirestoreDriver {
       );
     }
 
-    const project = result.data as Project & {
+    const parsed = result.data as Project;
+
+    if (wasMigrated && mayUpdateProject(raw, this.uid)) {
+      // The upgrade's own save, made BEFORE `_owner` and `_members` are attached below: the rules' field list names
+      // neither, so a save carrying them was refused for every document (v0.91.4, WI-128 option A; until then each
+      // list load retried it, refused, for every old project). Only an owner or an editor tries it. Logged if refused,
+      // never reported (WI-128): it carries no change of the user's.
+      await this.doSave(parsed, false);
+    }
+
+    // Callers read the aliases from what loadAll returns (useCloudSync takes `_owner` as `owner`), so they stay here.
+    const project: Project & {
       _owner: string;
       _members: Record<string, ProjectRole>;
+    } = {
+      ...parsed,
+      _owner: raw.owner as string,
+      _members: raw.members as Record<string, ProjectRole>,
     };
-    project._owner = raw.owner as string;
-    project._members = raw.members as Record<string, ProjectRole>;
-
-    if (wasMigrated) {
-      // The upgrade's own save: logged if refused, never reported (WI-128). It carries no change of the user's, and it
-      // names the `_owner` and `_members` attached above, which cloud storage refuses unless the document already holds
-      // both with the same values — no document created since May 2026 does — so a report showed "Cloud sync error"
-      // when nothing was lost.
-      await this.doSave(project, false);
-    }
 
     return { kind: "ok", project };
   }
@@ -320,8 +336,10 @@ export class FirestoreDriver {
 
     // Write-forward: persist migrated schema immediately to prevent
     // multi-device race where a v0.19.x client overwrites patched fields.
-    // Logged if refused, never reported (WI-128): like loadAll's, this save carries no change of the user's.
-    if (wasMigrated) {
+    // It names neither `_owner` nor `_members` (this method never attaches them), and only an owner or an editor tries
+    // it (v0.91.4, WI-128 option A). Logged if refused, never reported (WI-128): like loadAll's, this save carries no
+    // change of the user's.
+    if (wasMigrated && mayUpdateProject(raw, this.uid)) {
       await this.doSave(project, false);
     }
 

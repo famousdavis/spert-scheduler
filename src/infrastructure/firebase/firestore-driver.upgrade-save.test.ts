@@ -6,10 +6,16 @@ import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } fr
 
 /**
  * WI-128 (owner ruling, 2026-10-18): the save a load makes to upgrade a project is logged if refused, and never
- * reported as a cloud sync error. It carries no change of the user's, and as loadAll makes it — naming `_owner` and
+ * reported as a cloud sync error. That ruling stands (N6 pins it). It carries no change of the user's, and as loadAll makes it — naming `_owner` and
  * `_members` — cloud storage refuses it for every document as 0.77.2's driver leaves one, so each refusal reported
  * after the first load (an invitation's re-fetch, for one) showed "Cloud sync error — changes may not have saved"
  * when nothing was lost. Every other save is reported as before.
+ *
+ * v0.91.4 (WI-128 option A, Orch-CW's rulings R1–R3, 2026-12-04): loadAll's upgrade save is now made before the two
+ * aliases are attached, so it names neither and is let through, and each old project is stored at the current schema
+ * the first time an owner or an editor lists it. Neither upgrade save (loadAll's or load's) is tried for any other
+ * role: the rules' update statement would refuse it. Four tests that pinned the refusal were rewritten to the new
+ * behaviour: the first loadAll test, load's viewer test, the change's save, and the second loadAll.
  *
  * The fake Firestore applies the canonical rules' update rule for a project document: the caller must be an owner or
  * an editor of it, and every key the save AFFECTS — a field it names whose value differs from the stored one, or is
@@ -33,6 +39,10 @@ const cloud = vi.hoisted(() => ({
   /** Each save's document id, in the order tried; and those the rules let through. */
   tried: [] as string[],
   stored: [] as string[],
+  /** Each save's top-level data keys and mergeFields, in the order tried. */
+  writes: [] as { id: string; dataKeys: string[]; mergeFields: string[] }[],
+  /** Documents whose next save fails as a network error would, whatever the rules say. */
+  failing: new Set<string>(),
   clone: <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T,
 }));
 
@@ -73,6 +83,10 @@ vi.mock("firebase/firestore", () => ({
   // An update of an existing document: mergeFields replaces only the fields it names, and the rules decide.
   setDoc: async (ref: { id: string }, data: Record<string, unknown>, options?: { mergeFields?: string[] }) => {
     cloud.tried.push(ref.id);
+    cloud.writes.push({ id: ref.id, dataKeys: Object.keys(data), mergeFields: [...(options?.mergeFields ?? [])] });
+    if (cloud.failing.has(ref.id)) {
+      throw Object.assign(new Error("Failed to get document because the client is offline."), { code: "unavailable" });
+    }
     const before = cloud.docs.get(ref.id) ?? {};
     const after: Record<string, unknown> = { ...before };
     for (const field of options?.mergeFields ?? Object.keys(data)) after[field] = cloud.clone(data[field]);
@@ -105,11 +119,12 @@ import type { Project } from "@domain/models/types";
 
 const OWNER = "uid-wi128-owner";
 const VIEWER = "uid-wi128-viewer";
+const EDITOR = "uid-wi128-editor";
 const DEC = "2026-12-18";
 /** A scenario with no date: the key is absent. */
 const ABSENT = "(no key)";
 
-/** A document as 0.77.2's driver left it, shared with a viewer. */
+/** A document as 0.77.2's driver left it, shared with an editor and a viewer. */
 function storedBy0772(name: string, date: string | null | undefined): Record<string, unknown> {
   const stored: Record<string, unknown> = {
     name,
@@ -118,7 +133,7 @@ function storedBy0772(name: string, date: string | null | undefined): Record<str
     scenarios: cloud.clone([createScenario("Baseline", "2026-11-02"), createScenario("Status", "2026-11-09")]),
     showTargetOnGantt: typeof date === "string",
     owner: OWNER,
-    members: { [OWNER]: "owner", [VIEWER]: "viewer" },
+    members: { [OWNER]: "owner", [EDITOR]: "editor", [VIEWER]: "viewer" },
     updatedAt: "2026-10-18T03:21:02.840Z",
   };
   if (date !== undefined) stored.targetFinishDate = date;
@@ -156,6 +171,8 @@ beforeEach(() => {
   cloud.caller = "";
   cloud.tried.length = 0;
   cloud.stored.length = 0;
+  cloud.writes.length = 0;
+  cloud.failing.clear();
   logged = vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -165,17 +182,20 @@ afterEach(() => {
 });
 
 describe("the save a load makes to upgrade a project (WI-128)", () => {
-  it("loadAll: each project's upgrade save is tried and refused, logged, and reported to no one; the documents stay at 24", async () => {
+  it("loadAll: each project's upgrade save is let through and stores it at the current schema; nothing is logged or reported", async () => {
     cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
     cloud.docs.set("p-birch", storedBy0772("Birch", null));
     cloud.docs.set("p-cedar", storedBy0772("Cedar", undefined));
     const { driver, reported } = driverFor(OWNER);
     const { projects, errors } = await driver.loadAll();
     expect(cloud.tried, "an upgrade save tried for each project").toEqual(["p-alder", "p-birch", "p-cedar"]);
-    expect(cloud.stored, "none let through").toEqual([]);
-    expect(logged.mock.calls.filter(([what]) => what === "Firestore write error:"), "each refusal logged").toHaveLength(3);
-    expect(reported, "no refusal reported").toEqual([]);
-    expect([versionOf("p-alder"), versionOf("p-birch"), versionOf("p-cedar")]).toEqual([24, 24, 24]);
+    expect(cloud.stored, "each let through").toEqual(["p-alder", "p-birch", "p-cedar"]);
+    expect(logged.mock.calls.filter(([what]) => what === "Firestore write error:"), "nothing logged").toHaveLength(0);
+    expect(reported, "nothing reported").toEqual([]);
+    expect([versionOf("p-alder"), versionOf("p-birch"), versionOf("p-cedar")]).toEqual([
+      SCHEMA_VERSION, SCHEMA_VERSION, SCHEMA_VERSION,
+    ]);
+    expect(datesOf(cloud.docs.get("p-alder") as { scenarios: object[] }), "each stored scenario keeps the date").toEqual([DEC, DEC]);
     expect(errors).toEqual([]);
     expect(projects.map((p) => [p.name, datesOf(p)])).toEqual([
       ["Alder", [DEC, DEC]],
@@ -184,13 +204,13 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     ]);
   });
 
-  it("load: a viewer's upgrade save is refused and reported to no one; the document stays at 24", async () => {
+  it("load: a viewer makes no upgrade save; the document stays at 24 and the project it returns is upgraded", async () => {
     cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
     const { driver, reported } = driverFor(VIEWER);
     const project = await driver.load("p-alder");
-    expect(cloud.tried, "an upgrade save tried").toEqual(["p-alder"]);
-    expect(cloud.stored, "not let through").toEqual([]);
-    expect(reported, "the refusal reported to no one").toEqual([]);
+    expect(cloud.tried, "no upgrade save tried").toEqual([]);
+    expect(cloud.stored).toEqual([]);
+    expect(reported).toEqual([]);
     expect(versionOf("p-alder")).toBe(24);
     expect(project && datesOf(project)).toEqual([DEC, DEC]);
   });
@@ -239,13 +259,13 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     const project = asTheAppHoldsIt(projects[0]!);
     await driver.saveImmediate({ ...project, name: "Alder, renamed" });
     expect(versionOf("p-alder")).toBe(SCHEMA_VERSION);
-    expect(cloud.stored).toEqual(["p-alder"]);
+    expect(cloud.stored, "the load's upgrade save, then the change's").toEqual(["p-alder", "p-alder"]);
     expect(datesOf(cloud.docs.get("p-alder") as { scenarios: object[] })).toEqual([DEC, DEC]);
     expect(cloud.docs.get("p-alder")?.name).toBe("Alder, renamed");
     expect(reported).toEqual([]);
   });
 
-  it("a second loadAll on the same driver, as at an invitation's re-fetch: each upgrade save is tried and refused again, and still reported to no one", async () => {
+  it("a second loadAll on the same driver, as at an invitation's re-fetch: the first stores each upgrade, so the second tries none", async () => {
     cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
     cloud.docs.set("p-birch", storedBy0772("Birch", null));
     cloud.docs.set("p-cedar", storedBy0772("Cedar", undefined));
@@ -253,11 +273,89 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     await driver.loadAll();
     expect(reported, "the first load reports none").toEqual([]);
     await driver.loadAll();
-    expect(cloud.tried, "each upgrade save tried at both loads").toEqual([
-      "p-alder", "p-birch", "p-cedar", "p-alder", "p-birch", "p-cedar",
-    ]);
-    expect(cloud.stored, "none let through").toEqual([]);
+    expect(cloud.tried, "each upgrade save tried once, at the first load").toEqual(["p-alder", "p-birch", "p-cedar"]);
+    expect(cloud.stored, "each let through").toEqual(["p-alder", "p-birch", "p-cedar"]);
     expect(reported, "the second load reports none either").toEqual([]);
-    expect([versionOf("p-alder"), versionOf("p-birch"), versionOf("p-cedar")]).toEqual([24, 24, 24]);
+    expect([versionOf("p-alder"), versionOf("p-birch"), versionOf("p-cedar")]).toEqual([
+      SCHEMA_VERSION, SCHEMA_VERSION, SCHEMA_VERSION,
+    ]);
+  });
+
+  // ---- v0.91.4, WI-128 option A ----
+
+  it("N1 loadAll: the upgrade write names neither `_owner` nor `_members`, for an owner or an editor", async () => {
+    for (const uid of [OWNER, EDITOR]) {
+      cloud.docs.clear();
+      cloud.writes.length = 0;
+      cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
+      await driverFor(uid).driver.loadAll();
+      expect(cloud.writes, `one upgrade write (${uid})`).toHaveLength(1);
+      const [write] = cloud.writes;
+      expect(write!.dataKeys, `its data (${uid})`).not.toEqual(expect.arrayContaining(["_owner"]));
+      expect(write!.dataKeys, `its data (${uid})`).not.toEqual(expect.arrayContaining(["_members"]));
+      expect(write!.mergeFields.filter((k) => !FIELD_LIST.includes(k)), `its fields off the list (${uid})`).toEqual([]);
+    }
+  });
+
+  it("N2 loadAll: an editor's upgrade save is let through, leaving the owner and the members as they were", async () => {
+    cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
+    const { driver, reported } = driverFor(EDITOR);
+    await driver.loadAll();
+    expect(cloud.stored).toEqual(["p-alder"]);
+    expect(versionOf("p-alder")).toBe(SCHEMA_VERSION);
+    expect(cloud.docs.get("p-alder")?.owner).toBe(OWNER);
+    expect(cloud.docs.get("p-alder")?.members).toEqual({ [OWNER]: "owner", [EDITOR]: "editor", [VIEWER]: "viewer" });
+    expect(reported).toEqual([]);
+  });
+
+  it("N3 loadAll: a viewer makes no upgrade save; the project still loads, upgraded, and the document stays at 24", async () => {
+    cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
+    const { driver, reported } = driverFor(VIEWER);
+    const { projects, errors } = await driver.loadAll();
+    expect(cloud.tried, "no upgrade save tried").toEqual([]);
+    expect(versionOf("p-alder")).toBe(24);
+    expect(errors).toEqual([]);
+    expect(projects.map((p) => [p.name, datesOf(p)])).toEqual([["Alder", [DEC, DEC]]]);
+    expect(reported).toEqual([]);
+  });
+
+  it("N4 load: only an owner or an editor tries the upgrade save — not a viewer, an unknown role, or none", async () => {
+    const outcome: Record<string, boolean> = {};
+    for (const [who, uid] of [
+      ["owner", OWNER], ["editor", EDITOR], ["viewer", VIEWER], ["unknown role", "uid-wi128-commenter"], ["no role", "uid-wi128-stranger"],
+    ] as const) {
+      cloud.docs.clear();
+      cloud.tried.length = 0;
+      const stored = storedBy0772("Alder", DEC);
+      (stored.members as Record<string, string>)["uid-wi128-commenter"] = "commenter";
+      cloud.docs.set("p-alder", stored);
+      await driverFor(uid).driver.load("p-alder");
+      outcome[who] = cloud.tried.length > 0;
+    }
+    expect(outcome).toEqual({ owner: true, editor: true, viewer: false, "unknown role": false, "no role": false });
+  });
+
+  it("N5 loadAll: an upgraded project still carries `_owner` and `_members` as the document holds them, which the app reads", async () => {
+    cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
+    const { driver } = driverFor(EDITOR);
+    const { projects } = await driver.loadAll();
+    expect(projects).toHaveLength(1);
+    expect(projects[0]!._owner).toBe(OWNER);
+    expect(projects[0]!._members).toEqual({ [OWNER]: "owner", [EDITOR]: "editor", [VIEWER]: "viewer" });
+    expect(asTheAppHoldsIt(projects[0]!).owner, "useCloudSync's `owner`").toBe(OWNER);
+  });
+
+  it("N6 an upgrade save that still fails is logged and reported to no one, at loadAll and at load; the project still loads", async () => {
+    cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
+    cloud.failing.add("p-alder");
+    const { driver, reported } = driverFor(OWNER);
+    const { projects } = await driver.loadAll();
+    const one = await driver.load("p-alder");
+    expect(cloud.tried, "tried at both").toEqual(["p-alder", "p-alder"]);
+    expect(cloud.stored).toEqual([]);
+    expect(logged.mock.calls.filter(([what]) => what === "Firestore write error:"), "each failure logged").toHaveLength(2);
+    expect(reported, "neither reported").toEqual([]);
+    expect(projects.map((p) => p.name)).toEqual(["Alder"]);
+    expect(one?.name).toBe("Alder");
   });
 });
