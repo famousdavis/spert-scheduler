@@ -387,7 +387,12 @@ function BulkSharingSection({ projectId, embedded }: SharingSectionProps) {
           )}
 
           {/* CI-2 (v0.79.x audit): a non-owner member can leave. Not offered to the owner —
-              the rules can't stop an owner self-removing, which would orphan the project. */}
+              the rules can't stop an owner self-removing, which would orphan the project.
+              v0.91.5 (A-01): the sentence is the six other apps' Leave wording. It used to say
+              "The owner can invite you again later.", but an owner can add an existing user
+              directly, without asking them. `project` is always defined here (the component
+              returns null while it is undefined), and ProjectSchema requires a name of at least
+              one character, so `?? ""` only satisfies the type and is never shown. */}
           {!isOwner && (
             <div className="border-t border-gray-100 dark:border-gray-700 pt-4">
               <ConfirmDialog
@@ -400,7 +405,7 @@ function BulkSharingSection({ projectId, embedded }: SharingSectionProps) {
                   </button>
                 }
                 title="Leave this project?"
-                description="You'll lose access to this shared project. The owner can invite you again later."
+                description={`You will no longer see “${project?.name ?? ""}” or be able to open it. Its owner can add you back at any time, without asking you.`}
                 onConfirm={handleLeave}
                 confirmLabel="Leave"
                 destructive
