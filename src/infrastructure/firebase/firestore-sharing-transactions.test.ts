@@ -113,7 +113,10 @@ describe("firestore.rules — what it does and does not enforce about members", 
   /**
    * ⚠️ THIS CONVERTS A READING INTO A CHECK. The two guards above are described as
    * "client-only" because `firestore.rules` gates a `members` change on the caller being
-   * owner and stops there — an owner demoting themselves passes. That was established by
+   * owner, and since A-01 Phase 2 (landing v2.15.14, mirrored in v0.91.5) on no key being
+   * added and `owner` not moving. Nothing in that compares the changed key against the
+   * owner, so an owner demoting themselves passes. (Until v0.91.5 this said the rules
+   * "stop there" after the owner check; Phase 2 made that false.) That was established by
    * READING the mirrored ruleset in August 2026, which is a fact about one afternoon.
    *
    * Precedent: `preferences-firestore-sync.test.ts` already reads this file at runtime as
@@ -141,17 +144,23 @@ describe("firestore.rules — what it does and does not enforce about members", 
     // ⚠️ THIS IS THE STAKE THE CLIENT GUARD IS PROTECTING, and it is why "the server
     // still treats them as owner" is FALSE. Both privileged operations read `members`:
     //
-    //   before   members[uid] = 'owner'  → an update touching `members` is ALLOWED
+    //   before   members[uid] = 'owner'  → an update changing or removing an existing
+    //                                        `members` entry is ALLOWED (one that ADDS an
+    //                                        entry is not, since landing v2.15.14's Phase 2)
     //   write    members[uid] = 'editor' → permitted; the last privileged write possible
-    //   after    every `members` change AND `delete` require members[uid] == 'owner'
+    //   after    every `members` change AND `delete` require members[uid] == 'owner',
+    //            except the Leave rule's: a non-owner may remove their OWN entry, and
+    //            nothing else (since landing v2.6.5)
     //
     // So the demotion succeeds and then locks the user out of their own project
     // permanently — unrecoverable from any client, whatever the `owner` field still says.
     //
-    // The UI compounds it by disagreeing with itself: canShareProject gates the dashboard
-    // Share icon on the OWNER FIELD (still true), while SharingSection:194 gates the
-    // controls on members[uid] === "owner" (now false). The affordance is offered on the
-    // tile and withheld in the panel.
+    // The UI does not see it: canShareProject (the dashboard Share icon) and SharingSection
+    // (its `ownerStatus`, from `project.owner`, since v0.42.4) both read the OWNER FIELD,
+    // which still names the user, so both keep offering the owner's controls while the
+    // server, reading members[uid], refuses them. (Until v0.91.5 this paragraph said
+    // SharingSection read members[uid] and so disagreed with the tile. It did not: its
+    // owner-field gate predates this file.)
     // ⚠️ Scoped to the two rules that decide recoverability. An earlier draft asserted
     // `not.toContain("resource.data.owner == request.auth.uid")` over the whole block and
     // failed — that string is a SUBSTRING of the CREATE rule's
@@ -166,6 +175,27 @@ describe("firestore.rules — what it does and does not enforce about members", 
     expect(updateRule).not.toBe("");
     // The clause that gates changing `members` reads members, not the owner field.
     expect(updateRule).toContain("resource.data.members[request.auth.uid] == 'owner'");
+  });
+
+  describe("A-01 Phase 2 (landing v2.15.14): from a client, `members` only shrinks and `owner` never moves", () => {
+    // Scoped to the OWNER update rule (the first `allow update`, up to its `;`), not the whole
+    // block: the line must sit in the rule an owner's write passes through. Moved into the Leave
+    // rule, or anywhere else in the block, it would stop no owner from adding a member.
+    const updateRule = projectsBlock.match(/allow update:[\s\S]*?;/)?.[0] ?? "";
+
+    it("the owner update rule refuses an update that ADDS a members key", () => {
+      expect(updateRule).not.toBe("");
+      expect(updateRule).toContain(
+        "request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0",
+      );
+    });
+
+    it("the owner update rule refuses an update that touches the `owner` field", () => {
+      expect(updateRule).not.toBe("");
+      expect(updateRule).toContain(
+        "!request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])",
+      );
+    });
   });
 
   it("does NOT prevent an owner from demoting themselves — hence the client-only guard", () => {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.91.5 — 2026-12-05
+
+### Changed
+
+- **The Leave confirmation now says that a project's owner can add you back without asking you.** When you leave a project someone shared with you, the confirmation used to end “The owner can invite you again later.” That described an invitation, but an owner can add someone who already uses the SPERT® Suite directly, without asking them. The confirmation now names the project, and ends “Its owner can add you back at any time, without asking you.”, the same words as the Leave button in the other SPERT® Suite apps. Leaving works as before.
+
+### Internal
+
+- **This repository's copy of the cloud storage access rules now matches the rules live since 2026-12-05 (landing v2.15.14).** The copy is a test fixture: two tests read it, and the app does not, so nothing Scheduler does changes. The live rules say that a new project can name only its creator; that from an app a project's member list can only shrink and its owner never changes; and that in six more SPERT® Suite apps a member who is not the owner can remove themselves. Scheduler already allowed that last one, and none of its own updates adds a member or changes an owner.
+
+- Two tests now pin the new member-list rule in Scheduler's own projects: the rule an owner's change passes through refuses one that adds a member, and one that changes the owner. Four statements in that test's comments that were not true are corrected. A new test pins the Leave confirmation's sentence.
+
 ## 0.91.4 — 2026-12-04
 
 ### Fixed
