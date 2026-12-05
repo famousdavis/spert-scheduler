@@ -118,19 +118,87 @@ function expectIso(value: unknown) {
   expect(value).not.toBe("__ts__");
 }
 
-describe("FirestoreDriver.leaveProject (CI-2)", () => {
+describe("FirestoreDriver.leaveProject (CI-2; a transaction since v0.91.6, A-01)", () => {
+  // A transaction whose read returns `stored` (undefined = no document) and whose update is recorded.
+  let txUpdate: ReturnType<typeof vi.fn>;
+  function transactionReading(stored: Record<string, unknown> | undefined) {
+    txUpdate = vi.fn();
+    vi.mocked(runTransaction).mockImplementation(async (_db, fn) => {
+      const tx = {
+        get: async () => ({ exists: () => stored !== undefined, data: () => stored }),
+        update: txUpdate,
+      };
+      // A stand-in with only the two methods leaveProject uses; set and delete are absent on purpose.
+      return fn(tx as unknown as Parameters<typeof fn>[0]);
+    });
+  }
+  function transactionFailingWith(code: string | undefined) {
+    txUpdate = vi.fn();
+    vi.mocked(runTransaction).mockRejectedValue(Object.assign(new Error("SDK text, never shown"), { code }));
+  }
+
   beforeEach(() => {
     vi.mocked(updateDoc).mockClear();
+    vi.mocked(runTransaction).mockReset();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.mocked(console.warn).mockRestore();
   });
 
-  it("writes exactly the caller's own members key as a delete — no updatedAt, no other fields", async () => {
+  it("writes exactly the caller's own members key as a delete, in a transaction — no updatedAt, no other fields", async () => {
     // The exact write the canonical Leave rule expects (set-equality on the single members key).
+    transactionReading({ owner: "uid-owner", members: { "uid-owner": "owner", "uid-leaver": "editor" } });
     const driver = new FirestoreDriver("uid-leaver");
-    await driver.leaveProject("proj-1");
-    expect(updateDoc).toHaveBeenCalledTimes(1);
-    const [ref, payload] = vi.mocked(updateDoc).mock.calls[0]!;
+    await expect(driver.leaveProject("proj-1")).resolves.toEqual({ ok: true });
+    expect(txUpdate).toHaveBeenCalledTimes(1);
+    const [ref, payload] = txUpdate.mock.calls[0]!;
     expect(ref).toEqual({ id: "proj-1" });
     expect(payload).toEqual({ "members.uid-leaver": "__delete__" }); // deleteField() sentinel
+    expect(updateDoc).not.toHaveBeenCalled(); // no bare write any more
+  });
+
+  it("refuses a caller who is not a key of members, on the fresh read: 'you are no longer a member of it'", async () => {
+    transactionReading({ owner: "uid-owner", members: { "uid-owner": "owner" } });
+    await expect(new FirestoreDriver("uid-leaver").leaveProject("proj-1")).resolves.toEqual({
+      ok: false,
+      reason: "you are no longer a member of it",
+    });
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the transaction reads no document: 'you are no longer a member of it'", async () => {
+    transactionReading(undefined);
+    await expect(new FirestoreDriver("uid-leaver").leaveProject("proj-1")).resolves.toEqual({
+      ok: false,
+      reason: "you are no longer a member of it",
+    });
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it("refuses the owner FIELD, even when its role says otherwise: 'you are its owner'", async () => {
+    transactionReading({ owner: "uid-leaver", members: { "uid-leaver": "editor" } });
+    await expect(new FirestoreDriver("uid-leaver").leaveProject("proj-1")).resolves.toEqual({
+      ok: false,
+      reason: "you are its owner",
+    });
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it("lets a member whose ROLE is 'owner' but who is not the owner field leave (the gate is the field, never a role)", async () => {
+    transactionReading({ owner: "uid-owner", members: { "uid-owner": "owner", "uid-leaver": "owner" } });
+    await expect(new FirestoreDriver("uid-leaver").leaveProject("proj-1")).resolves.toEqual({ ok: true });
+    expect(txUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["permission-denied", "the server refused it"],
+    ["unavailable", "the server could not be reached"],
+    ["aborted", "something went wrong"],
+    [undefined, "something went wrong"],
+  ])("maps a failed transaction with code %s to %j, never the SDK's text", async (code, reason) => {
+    transactionFailingWith(code);
+    await expect(new FirestoreDriver("uid-leaver").leaveProject("proj-1")).resolves.toEqual({ ok: false, reason });
   });
 });
 

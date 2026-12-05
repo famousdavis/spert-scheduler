@@ -8,7 +8,6 @@ import { useStorage } from "@ui/providers/StorageProvider";
 import { useProjectStore } from "@ui/hooks/use-project-store";
 import { getCloudSyncDriver } from "@ui/hooks/use-cloud-sync";
 import { useNavigate } from "react-router-dom";
-import { toast } from "@ui/hooks/use-notification-store";
 import { getFirstName } from "@ui/helpers/format-user";
 import {
   getProjectMembers,
@@ -26,6 +25,8 @@ import {
   isValidInviteRole,
 } from "@ui/helpers/invitation-utils";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { LEAVE_CONFIRM_LABEL, LEAVE_TITLE, leaveDescription } from "@ui/helpers/leave-words";
+import { leaveSharedProject } from "@ui/hooks/leave-shared-project";
 
 interface SharingSectionProps {
   projectId: string;
@@ -118,7 +119,6 @@ function BulkSharingSection({ projectId, embedded }: SharingSectionProps) {
   const { mode } = useStorage();
   const driver = getCloudSyncDriver();
   const navigate = useNavigate();
-  const removeProjectLocally = useProjectStore((s) => s.removeProjectLocally);
   const textareaId = useId();
   const roleSelectId = useId();
 
@@ -294,17 +294,17 @@ function BulkSharingSection({ projectId, embedded }: SharingSectionProps) {
     }
   };
 
-  // CI-2 (v0.79.x audit): a non-owner member leaves the project — the exact deleteField
-  // write the canonical Leave rule expects. Remove it locally and leave the page; the user
-  // no longer has access, so the project route would otherwise error on the next render.
+  // CI-2 (v0.79.x audit): a non-owner member leaves the project. Since v0.91.6 (A-01) through the one Leave
+  // flow the Dashboard tile uses too (`leaveSharedProject`: the transaction, the notice "You left “‹name›”.").
+  // On success leave the page: the user no longer has access, so the project route would otherwise error on
+  // the next render. A refusal stays here, in the section's error line, with the suite's reason, never SDK
+  // text; with no driver it is refused, never a removal that looks like success.
   const handleLeave = async () => {
-    try {
-      await driver?.leaveProject(projectId);
-      removeProjectLocally(projectId);
-      toast.success("You've left the project.");
+    const result = await leaveSharedProject({ id: projectId, name: project?.name ?? "" });
+    if (result.ok) {
       navigate("/projects");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't leave the project. Try again.");
+    } else {
+      setError(result.message);
     }
   };
 
@@ -404,10 +404,10 @@ function BulkSharingSection({ projectId, embedded }: SharingSectionProps) {
                     Leave project
                   </button>
                 }
-                title="Leave this project?"
-                description={`You will no longer see “${project?.name ?? ""}” or be able to open it. Its owner can add you back at any time, without asking you.`}
+                title={LEAVE_TITLE}
+                description={leaveDescription(project?.name ?? "")}
                 onConfirm={handleLeave}
-                confirmLabel="Leave"
+                confirmLabel={LEAVE_CONFIRM_LABEL}
                 destructive
               />
             </div>
