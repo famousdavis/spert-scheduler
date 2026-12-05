@@ -202,7 +202,8 @@ export function ProjectTile({
 
       {/* Delete's corner — always visible, top-right, routed through ConfirmDialog. One control: Leave for a
           member who is not the owner (v0.91.6, A-01), else the trash. The name row's pr-9 keeps room for
-          exactly this one icon. */}
+          exactly this one icon. Red on keyboard focus as on hover, as in the other six SPERT® Suite apps
+          (v0.91.6); ICON_BTN, shared with the hover-revealed icons, is unchanged. */}
       {onLeave ? (
         <ConfirmDialog
           trigger={
@@ -210,7 +211,7 @@ export function ProjectTile({
               type="button"
               onPointerDown={stopDown}
               onClick={(e) => e.stopPropagation()}
-              className={`absolute top-3 right-3 ${ICON_BTN} hover:text-red-500 dark:hover:text-red-400`}
+              className={`absolute top-3 right-3 ${ICON_BTN} hover:text-red-500 dark:hover:text-red-400 focus-visible:text-red-500 dark:focus-visible:text-red-400`}
               title="Leave project"
               aria-label="Leave project"
             >
@@ -245,7 +246,7 @@ export function ProjectTile({
               type="button"
               onPointerDown={stopDown}
               onClick={(e) => e.stopPropagation()}
-              className={`absolute top-3 right-3 ${ICON_BTN} hover:text-red-500 dark:hover:text-red-400`}
+              className={`absolute top-3 right-3 ${ICON_BTN} hover:text-red-500 dark:hover:text-red-400 focus-visible:text-red-500 dark:focus-visible:text-red-400`}
               title="Delete project"
               aria-label="Delete project"
             >

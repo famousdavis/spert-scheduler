@@ -153,6 +153,22 @@ describe("which control a tile has in Delete's corner", () => {
   });
 });
 
+describe("the corner control is red on keyboard focus as on hover, as in the other six apps", () => {
+  const RED = ["hover:text-red-500", "dark:hover:text-red-400", "focus-visible:text-red-500", "dark:focus-visible:text-red-400"];
+
+  it("Leave, on a member's tile", () => {
+    seed(["Shared plan", "owner-uid"]);
+    renderDashboard();
+    expect(leaveOf("Shared plan")).toHaveClass(...RED);
+  });
+
+  it("Delete, on the owner's tile", () => {
+    seed(["My plan", "member-uid"]);
+    renderDashboard();
+    expect(within(tileOf("My plan")).getByRole("button", { name: "Delete project" })).toHaveClass(...RED);
+  });
+});
+
 describe("the Leave glyph, the same drawing in all seven SPERT® Suite apps", () => {
   it("is a 24-unit door with an arrow going out, at the trash's size: exactly a path, a polyline and a line", () => {
     seed(["Shared plan", "owner-uid"]);

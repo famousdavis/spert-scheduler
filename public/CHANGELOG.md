@@ -6,6 +6,8 @@
 
 - **Leave is now on the project's tile, where Delete is for its owner.** In cloud storage, a project someone shared with you now shows Leave, a door with an arrow going out, in the top-right corner of its tile on the Projects page, where its owner sees Delete. Until now that tile offered you Delete, which took the project off your screen before cloud storage refused it. Leave asks first, in the same words as Leave in the project's Sharing section, and then says “You left “‹name›”.”. Focus moves to the next tile, as after a Delete. The owner, local storage, and a project saved before 0.42.0 with no owner on record keep Delete.
 
+- The tile's corner icon, Leave or Delete, now turns red when it has keyboard focus, as it does under the mouse, as in the other SPERT® Suite apps.
+
 - Leave in the project's Sharing section now ends with the same “You left” notice, and its button reads “Leave project”, as in the other SPERT® Suite apps.
 
 ### Fixed
