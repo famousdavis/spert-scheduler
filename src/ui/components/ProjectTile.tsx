@@ -11,6 +11,7 @@ import { formatDateISO } from "@core/calendar/calendar";
 import { hexToTintedBackground } from "@ui/helpers/color-utils";
 import { TileColorPicker } from "./TileColorPicker";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { LEAVE_CONFIRM_LABEL, LEAVE_TITLE, leaveDescription } from "@ui/helpers/leave-words";
 
 /** Alpha for the full-tile color wash. Tuned to read over both the white card
  *  (light) and the gray-800 card (dark) without overwhelming the contents. */
@@ -31,6 +32,11 @@ interface ProjectTileProps {
   onChangeTileColor?: (id: string, color: string | undefined) => void;
   onShare?: () => void;
   onExport?: (id: string) => void;
+  /**
+   * v0.92.1 (A-01): set for a member who is not the owner (ProjectsPage, `canLeaveProject`). The tile then shows
+   * Leave in Delete's corner instead of Delete, never both. Called once the confirmation's Leave is chosen.
+   */
+  onLeave?: () => void;
 }
 
 function projectTileBorderClass(isDragging: boolean, archived: boolean): string {
@@ -74,6 +80,7 @@ export function ProjectTile({
   onChangeTileColor,
   onShare,
   onExport,
+  onLeave,
 }: ProjectTileProps) {
   const formatDate = useDateFormat();
   // Whole tile is the drag surface: spread {...listeners} on the root. Omit
@@ -193,37 +200,77 @@ export function ProjectTile({
         </p>
       </div>
 
-      {/* Trash — always visible, top-right, routed through ConfirmDialog */}
-      <ConfirmDialog
-        trigger={
-          <button
-            type="button"
-            onPointerDown={stopDown}
-            onClick={(e) => e.stopPropagation()}
-            className={`absolute top-3 right-3 ${ICON_BTN} hover:text-red-500 dark:hover:text-red-400`}
-            title="Delete project"
-            aria-label="Delete project"
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+      {/* Delete's corner — always visible, top-right, routed through ConfirmDialog. One control: Leave for a
+          member who is not the owner (v0.92.1, A-01), else the trash. The name row's pr-9 keeps room for
+          exactly this one icon. Red on keyboard focus as on hover, as in the other six SPERT® Suite apps
+          (v0.92.1); ICON_BTN, shared with the hover-revealed icons, is unchanged. */}
+      {onLeave ? (
+        <ConfirmDialog
+          trigger={
+            <button
+              type="button"
+              onPointerDown={stopDown}
+              onClick={(e) => e.stopPropagation()}
+              className={`absolute top-3 right-3 ${ICON_BTN} hover:text-red-500 dark:hover:text-red-400 focus-visible:text-red-500 dark:focus-visible:text-red-400`}
+              title="Leave project"
+              aria-label="Leave project"
             >
-              <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14zM10 11v6M14 11v6" />
-            </svg>
-          </button>
-        }
-        title="Delete project?"
-        description={project.name}
-        confirmLabel="Delete"
-        destructive
-        onConfirm={() => onDelete(project.id)}
-      />
+              {/* The SPERT® Suite's Leave glyph, the same drawing in all seven apps: a door with an arrow
+                  going out. */}
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+            </button>
+          }
+          title={LEAVE_TITLE}
+          description={leaveDescription(project.name)}
+          confirmLabel={LEAVE_CONFIRM_LABEL}
+          destructive
+          onConfirm={onLeave}
+        />
+      ) : (
+        <ConfirmDialog
+          trigger={
+            <button
+              type="button"
+              onPointerDown={stopDown}
+              onClick={(e) => e.stopPropagation()}
+              className={`absolute top-3 right-3 ${ICON_BTN} hover:text-red-500 dark:hover:text-red-400 focus-visible:text-red-500 dark:focus-visible:text-red-400`}
+              title="Delete project"
+              aria-label="Delete project"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14zM10 11v6M14 11v6" />
+              </svg>
+            </button>
+          }
+          title="Delete project?"
+          description={project.name}
+          confirmLabel="Delete"
+          destructive
+          onConfirm={() => onDelete(project.id)}
+        />
+      )}
 
       {/* Share — hover/focus, bottom-left (cloud-mode owned projects only) */}
       {onShare && (

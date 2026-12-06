@@ -33,6 +33,8 @@ import { useImportState } from "@ui/hooks/use-import-state";
 import { downloadFile } from "@ui/helpers/download";
 import { buildProjectExportFilename } from "@ui/helpers/export-filename";
 import { canShareProject } from "@ui/helpers/canShareProject";
+import { canLeaveProject } from "@ui/helpers/canLeaveProject";
+import { leaveSharedProject } from "@ui/hooks/leave-shared-project";
 import { formatExportTimestamp } from "@core/calendar/calendar";
 import { serializeExport, serializeRecoveryExport } from "@app/api/export-import-service";
 import { toast } from "@ui/hooks/use-notification-store";
@@ -430,6 +432,29 @@ export function ProjectsPage() {
     [deleteProject, filteredProjects]
   );
 
+  // v0.92.1 (A-01): Leave from a member's tile, the same flow as the project's Sharing section
+  // (`leaveSharedProject`). The neighbour is chosen at confirm time, as for a Delete, and takes focus once the
+  // tile has gone. A refusal leaves the tile, and the confirmation has already returned focus to its Leave.
+  const handleLeaveProject = useCallback(
+    async (project: Project) => {
+      const at = filteredProjects.findIndex((p) => p.id === project.id);
+      const neighbourId = (filteredProjects[at + 1] ?? filteredProjects[at - 1])?.id;
+      const result = await leaveSharedProject(project);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      queueMicrotask(() => {
+        focusAfterTileDelete(
+          gridRef.current,
+          neighbourId,
+          lastResortFocus(newProjectRef.current, createNoteRef.current)
+        );
+      });
+    },
+    [filteredProjects]
+  );
+
   const handleExportAll = useCallback(() => {
     const json = serializeExport(activeProjects);
     const filename = `spert-scheduler-export-${formatExportTimestamp(new Date())}.json`;
@@ -763,6 +788,11 @@ export function ProjectsPage() {
                   onShare={
                     canShareProject(mode, user?.uid, project.owner)
                       ? () => setSharingProject(project)
+                      : undefined
+                  }
+                  onLeave={
+                    canLeaveProject(mode, user?.uid, project.owner)
+                      ? () => void handleLeaveProject(project)
                       : undefined
                   }
                 />

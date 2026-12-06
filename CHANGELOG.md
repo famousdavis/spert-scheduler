@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.92.1 — 2026-12-05
+
+### Changed
+
+- **Leave is now on the project's tile, where Delete is for its owner.** In cloud storage, a project someone shared with you now shows Leave, a door with an arrow going out, in the top-right corner of its tile on the Projects page, where its owner sees Delete. Until now that tile offered you Delete, which took the project off your screen before cloud storage refused it. Leave asks first, in the same words as Leave in the project's Sharing section, and then says “You left “‹name›”.”. Focus moves to the next tile, as after a Delete. The owner, local storage, and a project saved before 0.42.0 with no owner on record keep Delete.
+
+- The tile's corner icon, Leave or Delete, now turns red when it has keyboard focus, as it does under the mouse, as in the other SPERT® Suite apps.
+
+- Leave in the project's Sharing section now ends with the same “You left” notice, and its button reads “Leave project”, as in the other SPERT® Suite apps.
+
+### Fixed
+
+- **A Leave that is refused now says why, and nothing is removed.** It reads “You couldn’t leave “‹name›”: ‹reason›. Nothing was changed.”, with one of the reasons every SPERT® Suite app uses: you are no longer a member of it, you are its owner, the server refused it, the server could not be reached, or something went wrong. Before, a refusal could show the cloud service's own error text, and when cloud storage was not available a Leave took the project off the list as if it had worked.
+
+- After you leave a project, Scheduler no longer also says “A project was removed because you no longer have access.”
+
+### Internal
+
+- Leave now writes in a transaction, as the other six apps do: it reads the project first, refuses a caller who is not a member or who is its owner, and then removes only the caller's own entry, the same one-field change the cloud storage rules allow. After a successful Leave, any change to that project still waiting to be saved is dropped, and the project's live updates are stopped. Tests pin the tile's corner for a member, the owner, local storage and a project with no owner on record; the Leave drawing; the flow and its focus from both places; every refusal reason; and the access message in both orders.
+
 ## 0.92.0 — 2026-12-05
 
 ### Added

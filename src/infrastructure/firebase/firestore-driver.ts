@@ -23,7 +23,6 @@ import {
   where,
   onSnapshot,
   runTransaction,
-  updateDoc,
 } from "firebase/firestore";
 import type { Unsubscribe, QueryDocumentSnapshot } from "firebase/firestore";
 import {
@@ -52,11 +51,16 @@ import {
 } from "@infrastructure/persistence/preferences-repository";
 import { applyMigrations } from "@infrastructure/persistence/migrations";
 import type { LoadError } from "@infrastructure/persistence/local-storage-repository";
+import { LEAVE_REASONS } from "./leave-reasons";
+import type { LeaveOutcome } from "./leave-reasons";
 
 const PROJECTS_COL = "spertscheduler_projects";
 const SETTINGS_COL = "spertscheduler_settings";
 
 export type ProjectRole = "owner" | "editor" | "viewer";
+
+/** A Leave refused on the transaction's fresh read; its message is a LEAVE_REASONS value. */
+class LeaveRefusal extends Error {}
 
 export interface FirestoreProjectMeta {
   owner: string;
@@ -714,14 +718,44 @@ export class FirestoreDriver {
    * CI-2 (v0.79.x audit): the current user LEAVES a project they are a member
    * but NOT the owner of — deletes only their own `members` entry. This is the
    * exact write the canonical "Leave" update rule expects (set-equality on the
-   * single members key): a plain updateDoc, nothing else in the payload, no
-   * updatedAt. The owner must never call this — it would orphan the project; the
-   * rule rejects an owner, and the UI only offers Leave to non-owner members.
+   * single members key): nothing else in the payload, no updatedAt. The owner
+   * must never call this — it would orphan the project.
+   *
+   * v0.92.1 (A-01, the suite's ruling): a TRANSACTION, not a bare updateDoc.
+   * The rules see the same one-field update; the transaction adds a fresh read,
+   * so "not a member" and "the owner" are refused on current data, and offline
+   * it fails at once instead of queueing a write that lands on reconnect. The
+   * owner is the `owner` FIELD, never a role.
+   *
+   * Never throws: the caller shows `reason` (LEAVE_REASONS), never SDK text.
+   * Without a database it is refused, never a silent success (it used to
+   * return, and the caller then removed the project as if it had left).
    */
-  async leaveProject(projectId: string): Promise<void> {
-    if (!db) return;
+  async leaveProject(projectId: string): Promise<LeaveOutcome> {
+    if (!db) return { ok: false, reason: LEAVE_REASONS.other };
+    const uid = this.uid;
     const ref = doc(db, PROJECTS_COL, projectId);
-    await updateDoc(ref, { [`members.${this.uid}`]: deleteField() });
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const data = snap.exists() ? snap.data() : undefined;
+        const members = (data?.members ?? {}) as Record<string, unknown>;
+        if (!data || !Object.prototype.hasOwnProperty.call(members, uid)) {
+          throw new LeaveRefusal(LEAVE_REASONS.notMember);
+        }
+        if (data.owner === uid) throw new LeaveRefusal(LEAVE_REASONS.owner);
+        tx.update(ref, { [`members.${uid}`]: deleteField() });
+      });
+      return { ok: true };
+    } catch (err) {
+      if (err instanceof LeaveRefusal) return { ok: false, reason: err.message };
+      const code = (err as { code?: string } | undefined)?.code;
+      // The code only, never the error object.
+      console.warn("[cloud] leaveProject refused:", code ?? "unknown");
+      if (code === "permission-denied") return { ok: false, reason: LEAVE_REASONS.permissionDenied };
+      if (code === "unavailable") return { ok: false, reason: LEAVE_REASONS.unavailable };
+      return { ok: false, reason: LEAVE_REASONS.other };
+    }
   }
 
   /**

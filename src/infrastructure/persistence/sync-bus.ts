@@ -10,7 +10,7 @@
  * registered (local-only mode), emits are no-ops.
  */
 
-export type SyncEventType = "save" | "create" | "delete";
+export type SyncEventType = "save" | "create" | "delete" | "left";
 
 export interface SyncEvent {
   type: SyncEventType;
@@ -45,6 +45,15 @@ class SyncBus {
 
   emitDelete(projectId: string): void {
     this.emit({ type: "delete", projectId });
+  }
+
+  /**
+   * v0.92.1 (A-01): the signed-in user LEFT this shared project. The project is already off the list
+   * (`removeProjectLocally`); this stops its live listener, which would otherwise report the user's own
+   * loss of access as "A project was removed because you no longer have access." Nothing is written.
+   */
+  emitLeft(projectId: string): void {
+    this.emit({ type: "left", projectId });
   }
 }
 

@@ -29,6 +29,7 @@ import type { Unsubscribe } from "firebase/firestore";
 import { DEFAULT_USER_PREFERENCES } from "@domain/models/types";
 import type { UserPreferences } from "@domain/models/types";
 import { readStoredPreferences, getRetainedPreferences } from "@infrastructure/persistence/preferences-repository";
+import { isLeaving } from "@ui/hooks/leaving-projects";
 
 // Module-level driver handle. Written by useCloudSync when the driver is
 // created/destroyed; read by the sign-out cleanup registry so it can call
@@ -225,9 +226,13 @@ export function useCloudSync(): void {
             // alongside the "project removed" message — a confusing pair for the user.
             driverRef.current?.cancelPendingSave(projectId);
             removeProjectLocally(projectId);
-            toast.info(
-              "A project was removed because you no longer have access."
-            );
+            // v0.92.1 (A-01): not for the user's own Leave, which shows "You left “‹name›”." instead. The
+            // listener can report the denial before the Leave's transaction settles (leaving-projects.ts).
+            if (!isLeaving(projectId)) {
+              toast.info(
+                "A project was removed because you no longer have access."
+              );
+            }
           }
         },
         ({ schemaVersion, appSchemaVersion }) => {
@@ -571,6 +576,14 @@ export function useCloudSync(): void {
             console.error("Failed to delete project from Firestore:", e);
             reportCloudSyncError();
           });
+          break;
+        }
+        case "left": {
+          // v0.92.1 (A-01): the user left this shared project (leaveSharedProject has already taken it
+          // off the list and cancelled its pending save). Stop its listener, as a delete does, so the
+          // user's own loss of access is never reported after the Leave. Nothing is written.
+          unsubscribersRef.current.get(event.projectId)?.();
+          unsubscribersRef.current.delete(event.projectId);
           break;
         }
       }
