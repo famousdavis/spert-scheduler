@@ -15,6 +15,9 @@
  * TC-D — Cancel is default-focused (non-destructive choice)
  * TC-E — it says what stays in this browser: the projects and settings it keeps
  *        for use without signing in, back as soon as the sign-out is done (WI-113)
+ * TC-F/G — ACCT26 (v0.92.2): the words in each storage mode, whole. With local
+ *        storage a sign-out removes nothing (owner ruling, 2026-12-06 (ACCT26 D5));
+ *        cloud storage keeps every word it had.
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -26,6 +29,7 @@ describe("SignOutConfirmModal", () => {
     render(
       <SignOutConfirmModal
         open
+        storage="cloud"
         onOpenChange={vi.fn()}
         onConfirm={vi.fn()}
       />,
@@ -44,6 +48,7 @@ describe("SignOutConfirmModal", () => {
     render(
       <SignOutConfirmModal
         open
+        storage="cloud"
         onOpenChange={onOpenChange}
         onConfirm={onConfirm}
       />,
@@ -59,6 +64,7 @@ describe("SignOutConfirmModal", () => {
     render(
       <SignOutConfirmModal
         open
+        storage="cloud"
         onOpenChange={onOpenChange}
         onConfirm={onConfirm}
       />,
@@ -71,6 +77,7 @@ describe("SignOutConfirmModal", () => {
     render(
       <SignOutConfirmModal
         open
+        storage="cloud"
         onOpenChange={vi.fn()}
         onConfirm={vi.fn()}
       />,
@@ -88,6 +95,7 @@ describe("SignOutConfirmModal", () => {
     render(
       <SignOutConfirmModal
         open
+        storage="cloud"
         onOpenChange={vi.fn()}
         onConfirm={vi.fn()}
       />,
@@ -104,5 +112,39 @@ describe("SignOutConfirmModal", () => {
     expect(stays.className).toBe(safe.className);
     expect(row?.tagName).toBe(safe.parentElement?.tagName);
     expect(row?.className).toBe(safe.parentElement?.className);
+  });
+
+  /** The title, the description, then each detail row, as read: whitespace collapsed. */
+  function wordsShown(): string[] {
+    const flat = (el: Element | null | undefined) => el?.textContent?.replaceAll(/\s+/g, " ").trim() ?? "";
+    const dialog = screen.getByRole("dialog");
+    const rows = dialog.querySelector("div.space-y-2");
+    return [
+      flat(dialog.querySelector("h2")),
+      flat(dialog.querySelector("p")),
+      ...Array.from(rows?.children ?? []).map((row) => flat(row)),
+    ];
+  }
+
+  it("TC-F: with cloud storage chosen, every word is as before", () => {
+    render(<SignOutConfirmModal open storage="cloud" onOpenChange={vi.fn()} onConfirm={vi.fn()} />);
+    expect(wordsShown()).toEqual([
+      "Sign out of cloud storage?",
+      "Your projects on this device will be removed when you sign out. They're safe in cloud storage and will reappear the next time you sign in.",
+      "What gets removed: The locally-cached copy of your cloud projects in this browser profile. This prevents the next person who uses this device from reading your data.",
+      "What stays safe: Everything in your cloud account. Sign in again on any device and all your projects come back.",
+      "What stays here: Any projects and settings this browser keeps for use without signing in. They come back as soon as you have signed out.",
+    ]);
+  });
+
+  it("TC-G: with local storage chosen, it says nothing is removed and the work saved while signed in stays hidden here", () => {
+    render(<SignOutConfirmModal open storage="local" onOpenChange={vi.fn()} onConfirm={vi.fn()} />);
+    expect(wordsShown()).toEqual([
+      "Sign out?",
+      "Nothing is removed when you sign out. The projects and settings you saved in this browser while signed in stay here, hidden, and come back the next time you sign in to this browser with this account.",
+      "What stays hidden: The projects and settings you saved while signed in. They are only in this browser, not in cloud storage, so they are not on your other devices, and the next person who uses this device does not see them.",
+      "What stays here: Any projects and settings this browser keeps for use without signing in. They come back as soon as you have signed out.",
+    ]);
+    expect(screen.getByRole("dialog", { name: "Sign out?" })).toBeInTheDocument();
   });
 });

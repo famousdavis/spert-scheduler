@@ -445,6 +445,7 @@ export function StorageLoginModal({
 
       <SignOutConfirmModal
         open={signOutConfirmOpen}
+        storage={isSignedInLocal ? "local" : "cloud"}
         onOpenChange={setSignOutConfirmOpen}
         onConfirm={handleSignOutConfirmed}
       />

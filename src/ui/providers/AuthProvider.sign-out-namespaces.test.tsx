@@ -543,7 +543,12 @@ describe("WI-118: controls — what a sign-out clears otherwise", () => {
     expect(toastMessages()).toEqual([]);
   });
 
-  it("control: an ordinary sign-out with local storage chosen clears that user's own storage, as it did before", async () => {
+  // Until v0.92.2 this control pinned the opposite: "an ordinary sign-out with local storage chosen clears that user's
+  // own storage, as it did before". With local storage that storage was the only copy of the work, and the sign-out
+  // deleted it. Owner ruling, 2026-12-06 (ACCT26 D5): a sign-out clears the signed-in user's storage ONLY with cloud
+  // storage chosen; with local storage it is kept, hidden. This narrows WI-118's ruling (2026-10-10) and WI-113's
+  // (2026-10-16). The rest of the ACCT26 hotfix is pinned in StorageProvider.signed-in-local.test.tsx.
+  it("control: an ordinary sign-out with local storage chosen KEEPS that user's own storage, hidden — owner ruling, 2026-12-06 (ACCT26 D5)", async () => {
     seedNamespace("local", ["Local Alpha"], 4242);
     seedNamespace(ARTHUR.uid, ["Signed-in Work"], 777);
     localStorage.setItem(LS_TOS_ACCEPTED_VERSION, TOS_VERSION);
@@ -555,8 +560,11 @@ describe("WI-118: controls — what a sign-out clears otherwise", () => {
     fireEvent.click(screen.getByRole("button", { name: "test: sign out" }));
     await signedOut();
 
-    expect(listedIn(ARTHUR.uid)).toEqual(["(none)"]);
+    expect(listedIn(ARTHUR.uid)).toEqual(["Signed-in Work"]);
+    expect(settingsKeptIn(ARTHUR.uid)).toHaveLength(3);
+    expect(storeNames()).toEqual(["Local Alpha"]);
     expect(listedIn("local")).toEqual(["Local Alpha"]);
+    expect(trialsInMemory()).toBe(4242);
   });
 
   it("control: a session ended from outside the app clears the user's own data and still says so in the words it used before", async () => {

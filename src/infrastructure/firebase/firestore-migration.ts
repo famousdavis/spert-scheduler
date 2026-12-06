@@ -21,6 +21,7 @@ import {
   withRetainedPreferences,
 } from "@infrastructure/persistence/preferences-repository";
 import { SCHEMA_VERSION } from "@domain/models/types";
+import type { Project } from "@domain/models/types";
 import type { ProjectRole } from "./firestore-driver";
 
 const PROJECTS_COL = "spertscheduler_projects";
@@ -39,6 +40,36 @@ export interface MigrationResult {
   uploaded: number;
   skipped: number;
   failed: number;
+}
+
+/**
+ * ACCT26 (v0.92.2): what the switch to Cloud uploads — the projects the user saved in this browser while signed in
+ * with local storage, kept under their uid, then this browser's signed-out ("local") projects, as before. Before
+ * v0.92.2 only the "local" ones were uploaded, and the first cloud answer then swept the uid namespace's (SD-3's
+ * `replaceIndex`), deleting work that existed nowhere else.
+ *
+ * The uid namespace may also hold copies from an earlier cloud session, told apart by `owner`, which every create in
+ * local storage leaves null and the cloud copy carries: a copy of another person's project (shared with the user, or
+ * no longer) is never uploaded, so it can never become the user's own; the cloud's answer keeps it while it is still
+ * shared and removes it once it is not, as before. A copy of the user's own project goes through the collision ladder
+ * below like any other. One id is uploaded once: the uid namespace's copy wins, since the signed-out namespace is
+ * never swept and keeps its own copy in any case. A project that will not load is listed by id, as before.
+ */
+function projectsToUpload(uid: string): { id: string; project: Project | null }[] {
+  const seen = new Set<string>();
+  const out: { id: string; project: Project | null }[] = [];
+  for (const namespace of [uid, "local"]) {
+    // v0.42.6 (M4): explicit namespaces, whatever the active one is.
+    const repo = new LocalStorageRepository(namespace);
+    for (const id of repo.list()) {
+      if (seen.has(id)) continue;
+      const project = repo.load(id);
+      if (project && project.owner !== null && project.owner !== uid) continue;
+      seen.add(id);
+      out.push({ id, project });
+    }
+  }
+  return out;
 }
 
 /**
@@ -88,17 +119,12 @@ export async function migrateLocalToCloud(
 ): Promise<MigrationResult> {
   if (!db) throw new Error("Firestore not initialized");
 
-  // v0.42.6 (M4): explicit "local" namespace — local-mode projects always
-  // live there, regardless of what the active namespace currently is.
-  const repo = new LocalStorageRepository("local");
-  const ids = repo.list();
   const items: MigrationItemResult[] = [];
   let uploaded = 0;
   let skipped = 0;
   let failed = 0;
 
-  for (const id of ids) {
-    const project = repo.load(id);
+  for (const { id, project } of projectsToUpload(uid)) {
     if (!project) {
       items.push({ id, name: id, status: "skipped", reason: "corrupt" });
       skipped++;

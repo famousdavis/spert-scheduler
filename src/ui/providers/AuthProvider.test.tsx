@@ -188,6 +188,9 @@ describe("AuthProvider — sign-out wipe notification (v0.47.2)", () => {
   // TC-2 — Path 3 (Firebase silently revoked): toast w/ duration 0.
   // ─────────────────────────────────────────────────────────────────────
   it("TC-2: silent null transition AFTER a signed-in session fires a persistent toast", async () => {
+    // ACCT26 (v0.92.2): this message is cloud storage's — the wipe it reports happens only there (owner ruling,
+    // 2026-12-06 (ACCT26 D5)). Local storage's is pinned in StorageProvider.signed-in-local.test.tsx.
+    localStorage.setItem("spert:storage-mode", "cloud");
     captureAuth();
     expect(hoisted.capturedCallback).not.toBeNull();
 
