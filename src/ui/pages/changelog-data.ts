@@ -13,6 +13,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.92.0",
+    date: "2026-12-05",
+    sections: [
+      {
+        title: "Added",
+        items: [
+          "Scheduler now counts page visits with Vercel Web Analytics, as Privacy Policy 1.5 §2.8 describes. A page's address is sent without its query string or any project identifier: a project's page is counted as /project/[id], and an invitation link as the page it opens. No cookies are set, and the totals are not linked to your account or your projects.",
+        ],
+      },
+      {
+        title: "Internal",
+        items: [
+          "The address is cleaned before it leaves the browser, and a new test sends every address the app uses that can carry an identifier (a project's page, an invitation link, the Calendar's project link) through that step and checks what comes out. An address the app does not recognise is counted with its unknown parts replaced by [id]. Nothing is counted while the app runs in development.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.91.5",
     date: "2026-12-05",
     sections: [
