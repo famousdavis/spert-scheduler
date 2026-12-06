@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-// v0.91.6 (A-01) — falsification spec: Leave on the Dashboard tile, in Delete's corner.
+// v0.92.1 (A-01) — falsification spec: Leave on the Dashboard tile, in Delete's corner.
 // F1–F6 break the tile: its slot, its gate, the one-control rule and the focus after it.
 // L1–L5 break the Leave flow under it: the listener's toast, the listener's teardown, R4 both
 // ways (a refusal cancels nothing; a success cancels the save), and the transaction's owner check. Against the whole suite.

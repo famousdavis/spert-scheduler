@@ -14,7 +14,7 @@ export type LeaveResult = { ok: true } | { ok: false; message: string };
 
 /**
  * Leave a project someone else shared with you: the ONE Leave flow, from the Dashboard tile and from the
- * project's Sharing section (v0.91.6, A-01).
+ * project's Sharing section (v0.92.1, A-01).
  *
  * In order: the leaving mark → the transaction (`FirestoreDriver.leaveProject`) → on success, the pending
  * save cancelled, the project taken off the list, its listener stopped and the notice shown; on refusal,

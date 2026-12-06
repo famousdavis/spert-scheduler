@@ -82,11 +82,11 @@ describe("the Leave confirmation (v0.91.5, A-01)", () => {
     );
   });
 
-  it("its button is the six apps' “Leave project” (v0.91.6)", () => {
+  it("its button is the six apps' “Leave project” (v0.92.1)", () => {
     expect(within(openLeave()).getByRole("button", { name: "Leave project" })).toBeTruthy();
   });
 
-  it("success (v0.91.6): the one Leave flow — the write, the project off the list, “You left”, then the Dashboard", async () => {
+  it("success (v0.92.1): the one Leave flow — the write, the project off the list, “You left”, then the Dashboard", async () => {
     await confirmLeave();
     expect(env.driver!.leaveProject).toHaveBeenCalledWith(PROJECT_ID);
     expect(env.removeProjectLocally).toHaveBeenCalledWith(PROJECT_ID);
@@ -94,7 +94,7 @@ describe("the Leave confirmation (v0.91.5, A-01)", () => {
     expect(env.navigate).toHaveBeenCalledWith("/projects");
   });
 
-  it("a refusal (v0.91.6) shows the suite's reason in the section, never SDK text, and stays on the page", async () => {
+  it("a refusal (v0.92.1) shows the suite's reason in the section, never SDK text, and stays on the page", async () => {
     (env.driver!.leaveProject as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: false, reason: "you are no longer a member of it" });
     await confirmLeave();
     expect(
@@ -104,7 +104,7 @@ describe("the Leave confirmation (v0.91.5, A-01)", () => {
     expect(env.navigate).not.toHaveBeenCalled();
   });
 
-  it("with no cloud driver it is refused (v0.91.6), never removed as if it had left", async () => {
+  it("with no cloud driver it is refused (v0.92.1), never removed as if it had left", async () => {
     // The section renders before the driver is read; it goes away just before the Leave.
     const dialog = openLeave();
     env.driver = null;

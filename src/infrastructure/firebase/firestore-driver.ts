@@ -721,7 +721,7 @@ export class FirestoreDriver {
    * single members key): nothing else in the payload, no updatedAt. The owner
    * must never call this — it would orphan the project.
    *
-   * v0.91.6 (A-01, the suite's ruling): a TRANSACTION, not a bare updateDoc.
+   * v0.92.1 (A-01, the suite's ruling): a TRANSACTION, not a bare updateDoc.
    * The rules see the same one-field update; the transaction adds a fresh read,
    * so "not a member" and "the owner" are refused on current data, and offline
    * it fails at once instead of queueing a write that lands on reconnect. The

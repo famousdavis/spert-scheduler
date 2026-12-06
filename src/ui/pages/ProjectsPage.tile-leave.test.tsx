@@ -7,7 +7,7 @@ import { render, screen, fireEvent, waitFor, within, cleanup, act } from "@testi
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 
 /**
- * v0.91.6 (A-01, William's decision of 2026-12-05): for a member who is not the owner, the tile's Delete
+ * v0.92.1 (A-01, William's decision of 2026-12-05): for a member who is not the owner, the tile's Delete
  * becomes Leave — in Delete's corner, always visible, never both. Owners, local mode and a legacy null-owner
  * project keep Delete. Leave runs the one Leave flow (`leaveSharedProject`): the transaction, "You left
  * “‹name›”.", a refusal shown with the suite's reason, and focus as after a Delete.

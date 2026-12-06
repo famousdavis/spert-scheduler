@@ -294,7 +294,7 @@ function BulkSharingSection({ projectId, embedded }: SharingSectionProps) {
     }
   };
 
-  // CI-2 (v0.79.x audit): a non-owner member leaves the project. Since v0.91.6 (A-01) through the one Leave
+  // CI-2 (v0.79.x audit): a non-owner member leaves the project. Since v0.92.1 (A-01) through the one Leave
   // flow the Dashboard tile uses too (`leaveSharedProject`: the transaction, the notice "You left “‹name›”.").
   // On success leave the page: the user no longer has access, so the project route would otherwise error on
   // the next render. A refusal stays here, in the section's error line, with the suite's reason, never SDK

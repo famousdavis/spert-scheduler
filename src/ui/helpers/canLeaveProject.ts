@@ -5,7 +5,7 @@
 import type { StorageMode } from "@ui/providers/StorageProvider";
 
 /**
- * Whether a Dashboard tile offers Leave in Delete's place (v0.91.6, A-01): cloud mode, signed in, and the
+ * Whether a Dashboard tile offers Leave in Delete's place (v0.92.1, A-01): cloud mode, signed in, and the
  * signed-in user is NOT the project's `owner` field. Never a role.
  *
  * A null `owner` keeps Delete: it is a legacy cloud project, from before v0.42.0 seeded ownership, that may be

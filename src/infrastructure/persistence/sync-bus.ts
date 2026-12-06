@@ -48,7 +48,7 @@ class SyncBus {
   }
 
   /**
-   * v0.91.6 (A-01): the signed-in user LEFT this shared project. The project is already off the list
+   * v0.92.1 (A-01): the signed-in user LEFT this shared project. The project is already off the list
    * (`removeProjectLocally`); this stops its live listener, which would otherwise report the user's own
    * loss of access as "A project was removed because you no longer have access." Nothing is written.
    */

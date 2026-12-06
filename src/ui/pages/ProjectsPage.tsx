@@ -432,7 +432,7 @@ export function ProjectsPage() {
     [deleteProject, filteredProjects]
   );
 
-  // v0.91.6 (A-01): Leave from a member's tile, the same flow as the project's Sharing section
+  // v0.92.1 (A-01): Leave from a member's tile, the same flow as the project's Sharing section
   // (`leaveSharedProject`). The neighbour is chosen at confirm time, as for a Delete, and takes focus once the
   // tile has gone. A refusal leaves the tile, and the confirmation has already returned focus to its Leave.
   const handleLeaveProject = useCallback(

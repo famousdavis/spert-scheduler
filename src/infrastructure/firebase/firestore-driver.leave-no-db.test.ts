@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 /**
- * v0.91.6 (A-01): without a database, `leaveProject` is REFUSED ("something went wrong"). It used to `return`,
+ * v0.92.1 (A-01): without a database, `leaveProject` is REFUSED ("something went wrong"). It used to `return`,
  * and the Sharing section then removed the project as if the user had left. A file of its own because the
  * main driver test mocks `db` as present.
  */

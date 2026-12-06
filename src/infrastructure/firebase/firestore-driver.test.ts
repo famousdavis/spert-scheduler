@@ -118,7 +118,7 @@ function expectIso(value: unknown) {
   expect(value).not.toBe("__ts__");
 }
 
-describe("FirestoreDriver.leaveProject (CI-2; a transaction since v0.91.6, A-01)", () => {
+describe("FirestoreDriver.leaveProject (CI-2; a transaction since v0.92.1, A-01)", () => {
   // A transaction whose read returns `stored` (undefined = no document) and whose update is recorded.
   let txUpdate: ReturnType<typeof vi.fn>;
   function transactionReading(stored: Record<string, unknown> | undefined) {

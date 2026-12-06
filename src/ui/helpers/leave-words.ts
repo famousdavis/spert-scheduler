@@ -4,7 +4,7 @@
 
 /**
  * Leave's words (A-01), the same in every SPERT® Suite app and from both of Scheduler's entry points: the
- * Dashboard tile (v0.91.6) and the project's Sharing section.
+ * Dashboard tile (v0.92.1) and the project's Sharing section.
  */
 
 /** The confirmation's title. */

@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 /**
- * v0.91.6 (A-01): a Leave and the project's live listener.
+ * v0.92.1 (A-01): a Leave and the project's live listener.
  *
  * After a Leave the member can no longer read the project, so its listener (attached at load) reports
  * permission-denied, and `useCloudSync` would show "A project was removed because you no longer have
@@ -113,7 +113,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("a Leave and the project's live listener (v0.91.6, A-01)", () => {
+describe("a Leave and the project's live listener (v0.92.1, A-01)", () => {
   it("control: a revocation that is NOT a Leave still evicts the project and shows the access toast", async () => {
     await mountWithListener();
     await act(async () => {

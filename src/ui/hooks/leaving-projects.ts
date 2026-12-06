@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 /**
- * The projects this tab is leaving right now (v0.91.6, A-01; the other apps' "leaving" marker).
+ * The projects this tab is leaving right now (v0.92.1, A-01; the other apps' "leaving" marker).
  *
  * A Leave takes the user's own access away, so the project's live listener (use-cloud-sync) may report
  * permission-denied while the Leave's transaction is still settling. Without this mark it would show

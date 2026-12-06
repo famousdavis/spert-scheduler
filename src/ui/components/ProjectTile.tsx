@@ -33,7 +33,7 @@ interface ProjectTileProps {
   onShare?: () => void;
   onExport?: (id: string) => void;
   /**
-   * v0.91.6 (A-01): set for a member who is not the owner (ProjectsPage, `canLeaveProject`). The tile then shows
+   * v0.92.1 (A-01): set for a member who is not the owner (ProjectsPage, `canLeaveProject`). The tile then shows
    * Leave in Delete's corner instead of Delete, never both. Called once the confirmation's Leave is chosen.
    */
   onLeave?: () => void;
@@ -201,9 +201,9 @@ export function ProjectTile({
       </div>
 
       {/* Delete's corner — always visible, top-right, routed through ConfirmDialog. One control: Leave for a
-          member who is not the owner (v0.91.6, A-01), else the trash. The name row's pr-9 keeps room for
+          member who is not the owner (v0.92.1, A-01), else the trash. The name row's pr-9 keeps room for
           exactly this one icon. Red on keyboard focus as on hover, as in the other six SPERT® Suite apps
-          (v0.91.6); ICON_BTN, shared with the hover-revealed icons, is unchanged. */}
+          (v0.92.1); ICON_BTN, shared with the hover-revealed icons, is unchanged. */}
       {onLeave ? (
         <ConfirmDialog
           trigger={

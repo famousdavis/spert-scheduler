@@ -226,7 +226,7 @@ export function useCloudSync(): void {
             // alongside the "project removed" message — a confusing pair for the user.
             driverRef.current?.cancelPendingSave(projectId);
             removeProjectLocally(projectId);
-            // v0.91.6 (A-01): not for the user's own Leave, which shows "You left “‹name›”." instead. The
+            // v0.92.1 (A-01): not for the user's own Leave, which shows "You left “‹name›”." instead. The
             // listener can report the denial before the Leave's transaction settles (leaving-projects.ts).
             if (!isLeaving(projectId)) {
               toast.info(
@@ -579,7 +579,7 @@ export function useCloudSync(): void {
           break;
         }
         case "left": {
-          // v0.91.6 (A-01): the user left this shared project (leaveSharedProject has already taken it
+          // v0.92.1 (A-01): the user left this shared project (leaveSharedProject has already taken it
           // off the list and cancelled its pending save). Stop its listener, as a delete does, so the
           // user's own loss of access is never reported after the Leave. Nothing is written.
           unsubscribersRef.current.get(event.projectId)?.();
