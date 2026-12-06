@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.92.2",
+    date: "2026-12-06",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "Signing out with local storage chosen no longer deletes the projects you saved while signed in. While you are signed in, Scheduler keeps your work in this browser under your account, in either storage mode. With local storage chosen, signing out deleted it, and the confirmation said your projects were safe in cloud storage, when they were only in this browser. Now they stay in this browser, hidden from anyone else who uses it, and come back the next time you sign in here with the same account, and the confirmation says so. With cloud storage chosen, signing out still removes this browser's copy of your cloud projects, as before. A session that ends on its own says the same.",
+          "Switching from local storage to Cloud now uploads the projects you saved while signed in. Until now the switch uploaded only the projects this browser keeps for use without signing in, and then removed the ones you had saved while signed in. Now those are uploaded too, each once. A copy of a project someone else shared with you is never uploaded as yours.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.92.1",
     date: "2026-12-05",
     sections: [

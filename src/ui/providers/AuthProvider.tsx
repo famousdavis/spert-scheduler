@@ -32,6 +32,7 @@ import {
 } from "@infrastructure/firebase/firebase";
 import { sanitizeForFirestore } from "@infrastructure/firebase/firestore-sanitize";
 import { runSignOutCleanup } from "@infrastructure/persistence/sign-out-cleanup-registry";
+import { readPersistedStorageMode } from "@infrastructure/persistence/storage-mode";
 import { classifyPopupError, SIGN_IN_POPUP_BLOCKED } from "./auth-errors";
 import { claimPendingInvitationsAndNotify } from "./claim-pending-invitations";
 import {
@@ -76,9 +77,21 @@ let wasSignedIn = false;
 // and the flag would otherwise reach a later session's end.
 let termsSignOut = false;
 
-/** The message for a session that ended without the user signing out here (Path 3). */
+/** The message for a session that ended without the user signing out here (Path 3), with cloud storage chosen. */
 const SESSION_ENDED_MESSAGE =
   "Your session ended on this device, and locally-cached projects were removed. Your projects are safe in cloud storage — sign in again to restore them.";
+
+/**
+ * ACCT26 (v0.92.2): the message for Path 3 with local storage chosen, where the session's end keeps the projects the
+ * user saved while signed in, hidden in this browser (owner ruling, 2026-12-06 (ACCT26 D5)).
+ */
+const SESSION_ENDED_LOCAL_MESSAGE =
+  "Your session ended on this device. The projects you saved here while signed in are kept in this browser — sign in again to see them.";
+
+/** Which Path 3 message is true: it depends on the storage the user chose, which a session's end does not change. */
+function sessionEndedMessage(): string {
+  return readPersistedStorageMode() === "cloud" ? SESSION_ENDED_MESSAGE : SESSION_ENDED_LOCAL_MESSAGE;
+}
 
 /**
  * WI-118: the message for Path 2. The sign-out happens before the app has shown the user's projects, and it clears
@@ -277,7 +290,7 @@ async function writeUserProfiles(fbUser: FirebaseUser): Promise<void> {
  */
 async function handleNullAuthState(): Promise<void> {
   if (wasSignedIn && !expectedSignOut) {
-    toast.info(termsSignOut ? TERMS_SIGN_OUT_MESSAGE : SESSION_ENDED_MESSAGE, 0);
+    toast.info(termsSignOut ? TERMS_SIGN_OUT_MESSAGE : sessionEndedMessage(), 0);
   }
   const hadSession = wasSignedIn; // capture before reset — gates cleanup below
   expectedSignOut = false;

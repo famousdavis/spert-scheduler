@@ -31,6 +31,7 @@ import { clearAllCollapsedSections } from "@infrastructure/persistence/section-c
 import { clearPreferences } from "@infrastructure/persistence/preferences-repository";
 import { bumpSimulationGeneration } from "@infrastructure/simulation/simulation-cancellation";
 import { endAiSessionForSignOut } from "@app/ai-session-teardown";
+import { STORAGE_MODE_KEY, readPersistedStorageMode } from "@infrastructure/persistence/storage-mode";
 
 export type StorageMode = "local" | "cloud";
 
@@ -49,24 +50,31 @@ interface StorageContextValue {
 
 const StorageContext = createContext<StorageContextValue | null>(null);
 
-const STORAGE_MODE_KEY = "spert:storage-mode";
-
 /**
- * What a sign-out clears of the signed-in user's: the project list and settings in memory, and this browser's copy of
- * their projects, scenario and section memory and settings — the ACTIVE namespace's, which must be that user's.
+ * What a sign-out clears of the signed-in user's: the project list and settings in memory, and — with cloud storage
+ * chosen — this browser's copy of their projects, scenario and section memory and settings: the ACTIVE namespace's,
+ * which must be that user's.
+ *
+ * ACCT26 (v0.92.2; owner ruling, 2026-12-06 (ACCT26 D5), which narrows WI-118's of 2026-10-10 and WI-113's of
+ * 2026-10-16 to cloud storage): with local storage chosen, that namespace is NOT cleared — at a sign-out, a session
+ * that ends on its own, or a change of user with no sign-out between. There it holds what the user saved while
+ * signed in, which exists nowhere else; before v0.92.2 every sign-out deleted it. It stays where it is, never moved to
+ * this browser's signed-out storage (it may also hold copies of projects other people shared, kept from an earlier
+ * cloud session), and is on show again only when the same user signs in.
  */
 function clearSignedInUserData(): void {
   useProjectStore.getState().clearAllData();
-  new LocalStorageRepository().clearAll();
-  clearAllLastScenarios();
-  clearAllCollapsedSections();
-  clearPreferences();
+  if (getPersistedMode() === "cloud") {
+    new LocalStorageRepository().clearAll();
+    clearAllLastScenarios();
+    clearAllCollapsedSections();
+    clearPreferences();
+  }
   usePreferencesStore.getState().clearInMemory();
 }
 
 function getPersistedMode(): StorageMode {
-  const stored = localStorage.getItem(STORAGE_MODE_KEY);
-  return stored === "cloud" ? "cloud" : "local";
+  return readPersistedStorageMode();
 }
 
 export function StorageProvider({ children }: { children: ReactNode }) {
@@ -115,6 +123,8 @@ export function StorageProvider({ children }: { children: ReactNode }) {
     // at a sign-out — the second user's first cloud load then applies its own (useCloudSync). The second session is
     // already running when this runs, so it is NOT ended here: the sign-out cleanup would let go of its handle. In local
     // storage, this browser's signed-out projects come back too; in cloud storage the list stays empty for the load.
+    // ACCT26 (v0.92.2): with local storage chosen the first user's storage is kept, hidden, not cleared (owner ruling,
+    // 2026-12-06 (ACCT26 D5)): see clearSignedInUserData.
     if (followed !== null && uid !== null && followed !== uid) {
       clearSignedInUserData();
       // AI-2 + B-04: a different user with no sign-out between (a tab that wakes to find someone
@@ -160,6 +170,8 @@ export function StorageProvider({ children }: { children: ReactNode }) {
   // WI-118: steps 3-5 act only on what is on show, and only while it is a signed-in user's: this browser's signed-out
   // storage ("local") — on show until the app has followed a user to their storage — is never cleared, and neither is
   // the storage of a user the app has not shown (owner ruling, 2026-10-10).
+  // ACCT26 (v0.92.2): and steps 4 and its storage half of 5 only with cloud storage chosen; with local storage the
+  // user's own storage is kept, hidden, as it is at a change of user (owner ruling, 2026-12-06 (ACCT26 D5)).
   // Keys intentionally preserved: spert:storage-mode (continuity),
   // spert_firstRun_seen (per-browser), Nager country cache (not user-specific),
   // ToS keys (owned by AuthProvider).
