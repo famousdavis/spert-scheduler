@@ -62,9 +62,9 @@ const setStorage = (mode: string, persistedMode: string) =>
     switchMode,
   } as unknown as ReturnType<typeof useStorage>);
 
-const seedNamespace = (ns: string, projectId: string) => {
+const seedNamespace = (ns: string, projectId: string, owner?: string) => {
   localStorage.setItem(`spert:project-index:${ns}`, JSON.stringify([projectId]));
-  localStorage.setItem(`spert:project:${ns}:${projectId}`, JSON.stringify({ id: projectId }));
+  localStorage.setItem(`spert:project:${ns}:${projectId}`, JSON.stringify({ id: projectId, owner }));
 };
 
 beforeEach(() => {
@@ -214,7 +214,7 @@ describe("useStorageModeSwitch", () => {
       // kept the UID mirror, which loadProjects then reloaded — removing the wrong data. Discard must
       // clear the active UID namespace and leave "local" untouched.
       seedNamespace("local", "p-local");
-      seedNamespace("user-123", "p-cloud");
+      seedNamespace("user-123", "p-cloud", "user-123");
       setStorageNamespace("user-123");
       setStorage("cloud", "cloud");
 

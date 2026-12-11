@@ -225,7 +225,7 @@ function PreferencesAtStart() {
 function Readout() {
   const { user, signOut } = useAuth();
   const { mode } = useStorage();
-  const { handleModeChange, migrationResult } = useStorageModeSwitch();
+  const { handleModeChange, migrationResult, handleKeepLocalCopy, handleDiscardLocalCopy } = useStorageModeSwitch();
   return (
     <div>
       <p data-testid="state">{`${user ? "signed in" : "signed out"}, ${mode} storage`}</p>
@@ -239,6 +239,15 @@ function Readout() {
       </button>
       <button type="button" onClick={() => void handleModeChange("cloud")}>
         test: switch to Cloud
+      </button>
+      <button type="button" onClick={() => void handleModeChange("local")}>
+        test: switch to Local
+      </button>
+      <button type="button" onClick={handleKeepLocalCopy}>
+        test: keep local copy
+      </button>
+      <button type="button" onClick={handleDiscardLocalCopy}>
+        test: discard
       </button>
     </div>
   );
@@ -619,5 +628,130 @@ describe("ACCT26 Path B: switching to Cloud uploads the projects saved while sig
     // The revoked copy goes, as SD-3 intends; nothing of Ford's became Arthur's.
     expect(storeNames()).toEqual(["Ford's Shared (editor)", "Ford's Shared (viewer)", "Kept Own Copy", "Made Locally"]);
     expect(storedNames(ARTHUR.uid)).not.toContain("Ford's Revoked");
+  });
+});
+
+// -- Path C (v0.92.3): with cloud storage already chosen on this browser -------------------------------------------
+
+/**
+ * ACCT26 hotfix 2 (v0.92.3). The storage mode is this browser's, not the person's: another person here may have chosen
+ * Cloud, or an invitation link switched it. Arthur then signs in, and his own storage still holds what he made while
+ * signed in with local storage (kept, hidden, by v0.92.2's D5), beside copies from an earlier cloud session. Until
+ * v0.92.3 the cloud's answer swept what it did not name, and a cloud-mode sign-out, a change of user and Discard each
+ * cleared the whole namespace: his local work went with the copies. Now only a proven cloud copy (a stored project
+ * with an owner) is removed; what he made stays stored, out of the list, until a later release shows it again.
+ */
+describe("ACCT26 Path C: with cloud storage already chosen, nothing made while signed in with local storage is deleted", () => {
+  function seedArthursStorage(): void {
+    seedProjects(ARTHUR.uid, [
+      { name: "Made Locally" },
+      { name: "Kept Own Copy", owner: ARTHUR.uid, id: "own-cloud" },
+      { name: "Ford's Revoked", owner: FORD.uid, id: "revoked" },
+    ]);
+  }
+
+  async function arthurSignsInToCloud(cloudHoldsHisProject: boolean): Promise<void> {
+    if (cloudHoldsHisProject) {
+      edges.cloud.set("own-cloud", cloudDoc("Kept Own Copy", ARTHUR.uid, { [ARTHUR.uid]: "owner" }));
+    }
+    edges.cloud.set("revoked", cloudDoc("Ford's Revoked", FORD.uid, { [FORD.uid]: "owner" }));
+    seedArthursStorage();
+    renderApp("cloud");
+    await settle();
+    await authReports(ARTHUR);
+    await firstCloudAnswer(ARTHUR.uid);
+  }
+
+  it("C1 the first cloud answer keeps what he made in local storage, out of the list, and still sweeps the revoked copy", async () => {
+    await arthurSignsInToCloud(true);
+
+    expect(storedNames(ARTHUR.uid)).toEqual(["Kept Own Copy", "Made Locally"]);
+    expect(listedNames(ARTHUR.uid)).toEqual(["Kept Own Copy"]);
+    expect(storeNames()).toEqual(["Kept Own Copy"]);
+  });
+
+  it("C2 a first cloud answer with no projects keeps what he made in local storage, and still sweeps every cloud copy", async () => {
+    await arthurSignsInToCloud(false);
+
+    expect(storedNames(ARTHUR.uid)).toEqual(["Made Locally"]);
+    expect(listedNames(ARTHUR.uid)).toEqual([]);
+    expect(storeNames()).toEqual([]);
+  });
+
+  it("C3 an invitation's re-fetch keeps it too, and still sweeps a copy the cloud no longer names", async () => {
+    await arthurSignsInToCloud(true);
+    edges.cloud.delete("own-cloud"); // deleted on another device
+    // The invitation just claimed: the answer names a project, so the re-fetch replaces the list (an empty answer would
+    // keep it, by the data-loss guard, and test nothing here).
+    edges.cloud.set("claimed", cloudDoc("Ford's Invitation", FORD.uid, { [FORD.uid]: "owner", [ARTHUR.uid]: "editor" }));
+
+    act(() => {
+      window.dispatchEvent(new Event("spert:models-changed"));
+    });
+    await firstCloudAnswer(ARTHUR.uid);
+
+    expect(storedNames(ARTHUR.uid)).toEqual(["Ford's Invitation", "Made Locally"]);
+    expect(listedNames(ARTHUR.uid)).toEqual(["Ford's Invitation"]);
+    expect(storeNames()).toEqual(["Ford's Invitation"]);
+  });
+
+  it("C4 signing out with cloud storage chosen keeps it, and still clears every cloud copy", async () => {
+    await arthurSignsInToCloud(true);
+
+    await press("test: sign out");
+    await signedOut();
+
+    expect(storedNames(ARTHUR.uid)).toEqual(["Made Locally"]);
+    expect(localStorage.getItem(`spert:project-index:${ARTHUR.uid}`)).toBeNull();
+    expect(storeNames()).toEqual([]);
+  });
+
+  it("C5 a different user signing in with no sign-out between keeps it, never shows it, and still clears the first user's cloud copies", async () => {
+    await arthurSignsInToCloud(true);
+
+    await authReports(FORD);
+    await firstCloudAnswer(FORD.uid);
+
+    expect(storedNames(ARTHUR.uid)).toEqual(["Made Locally"]);
+    expect(storeNames()).toEqual(["Ford's Revoked"]);
+  });
+
+  it("C6 Discard on the switch to local storage keeps it, and still removes the cloud copies", async () => {
+    await arthurSignsInToCloud(true);
+
+    await press("test: switch to Local");
+    await press("test: discard");
+    act(() => useProjectStore.getState().loadProjects());
+
+    expect(storedNames(ARTHUR.uid)).toEqual(["Made Locally"]);
+    expect(localStorage.getItem(`spert:project-index:${ARTHUR.uid}`)).toBeNull();
+    expect(storeNames()).toEqual([]);
+  });
+
+  it("C7 Keep on the switch to local storage keeps it stored and lists the cloud's copies only, so it stays out of sight", async () => {
+    await arthurSignsInToCloud(true);
+
+    await press("test: switch to Local");
+    await press("test: keep local copy");
+    act(() => useProjectStore.getState().loadProjects());
+
+    expect(storeNames()).toEqual(["Kept Own Copy"]);
+    expect(storedNames(ARTHUR.uid)).toEqual(["Kept Own Copy", "Made Locally"]);
+  });
+
+  it("C8 a later switch to Cloud does not upload it (it is not in the list), and it stays stored", async () => {
+    await arthurSignsInToCloud(true);
+    await press("test: switch to Local");
+    await press("test: keep local copy");
+    edges.projectWrites.length = 0;
+
+    await press("test: switch to Cloud");
+    await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("signed in, cloud storage"));
+    expect(screen.getByTestId("migration").textContent).toBe("0 uploaded, 1 skipped, 0 failed");
+    expect(edges.projectWrites).toEqual([]);
+    await firstCloudAnswer(ARTHUR.uid);
+
+    expect(storedNames(ARTHUR.uid)).toEqual(["Kept Own Copy", "Made Locally"]);
+    expect(storeNames()).toEqual(["Kept Own Copy"]);
   });
 });

@@ -111,7 +111,7 @@ describe("local-storage-repository UID namespacing (v0.42.6 M4)", () => {
       new LocalStorageRepository().save(makeProject({ id: "pA", name: "A" }));
 
       setStorageNamespace("uid-B");
-      new LocalStorageRepository().save(makeProject({ id: "pB", name: "B" }));
+      new LocalStorageRepository().save(makeProject({ id: "pB", name: "B", owner: "uid-B" }));
 
       // B clears their own namespace
       new LocalStorageRepository().clearAll();

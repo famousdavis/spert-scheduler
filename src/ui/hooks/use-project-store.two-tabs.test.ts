@@ -109,8 +109,8 @@ describe("WI-130 — a Dashboard drag in one tab, another tab's project, this br
 
   it("T4 SD-3: the cloud's answer replaces this browser's copy of the signed-in user's list, and a project it no longer names is swept from the device, not merely unlisted", async () => {
     const tab = await openTab("uid-A");
-    const one = createProject("Cloud One", "2026-11-02");
-    const two = createProject("Cloud Two", "2026-11-02");
+    const one = { ...createProject("Cloud One", "2026-11-02"), owner: "uid-A" };
+    const two = { ...createProject("Cloud Two", "2026-11-02"), owner: "uid-B" };
     tab.store.getState().setProjects([one, two]);
     expect(storedIndex("uid-A")).toEqual([one.id, two.id]);
 
