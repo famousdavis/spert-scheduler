@@ -49,6 +49,14 @@ const SD3_C2 =
 const SD3_T4 =
   "T4 SD-3: the cloud's answer replaces this browser's copy of the signed-in user's list, and a project it no longer names is swept from the device, not merely unlisted";
 const SD1 = "SD-1: Discard clears the signed-in (UID) namespace — the cloud mirror — and leaves the signed-out 'local' copy alone";
+// v0.92.2's own SD-3 controls (StorageProvider.signed-in-local.test.tsx), which K5 also breaks.
+const A2C = "control: a session ended from outside the app with cloud storage chosen says what it said before";
+const A6 = "control: signing out with cloud storage still clears this browser's copy of the user's cloud projects";
+const B4 = "the mixture: uploads what the user made in local storage, skips their own cloud project, and never uploads another person's";
+// The signed-out namespace's existing clearAll tests, which K7 also breaks.
+const LOCAL_CLEAR = "removes every indexed project and the index itself";
+const LOCAL_EXPLICIT = "explicit 'local' clearAll clears local even when active namespace is UID";
+const LOCAL_TWO_TABS = "C1 clearing this browser's signed-out storage (Discard local copy) removes the projects its index left out as well";
 
 export const testFile = "src/";
 
@@ -82,30 +90,30 @@ export const mutations = [
     expectFailing: only(SWEEP + KEPT[4], CLEAR + KEPT[4]),
   },
   {
-    id: "K5 nothing is ever a cloud copy: SD-3 no longer removes a revoked or deleted copy [expect 16]",
+    id: "K5 nothing is ever a cloud copy: SD-3 no longer removes a revoked or deleted copy [expect 21]",
     file: REPO,
     find: `    return typeof owner === "string" && owner !== "";`,
     replace: `    return false;`,
     expectFailing: only(
-      C1, C2, C3, C4, C5, C6,
+      C1, C2, C3, C4, C5, C6, C7, C8, A2C, A6, B4,
       ...REMOVED.map((r) => SWEEP + r),
       ...REMOVED.map((r) => CLEAR + r),
       SD3_SWEEP, SD3_CLEAR, SD3_NAMESPACE, SD3_C2, SD3_T4, SD1,
     ),
   },
   {
-    id: "K6 the cloud's answer leaves this browser's list as it was, so kept work stays listed [expect 10]",
+    id: "K6 the cloud's answer leaves this browser's list as it was, so kept work stays listed [expect 14]",
     file: REPO,
     find: `  replaceIndex(ids: string[]): void {\n    localStorage.setItem(this.indexKey, JSON.stringify(ids));\n`,
     replace: `  replaceIndex(ids: string[]): void {\n`,
-    expectFailing: only(C1, C2, C3, C7, ...ALL_ROWS.map((r) => SWEEP + r), SD3_SWEEP, SD3_T4),
+    expectFailing: only(C1, C2, C3, C7, C8, ...ALL_ROWS.map((r) => SWEEP + r), SD3_SWEEP, SD3_T4),
   },
   {
-    id: "K7 this browser's signed-out storage keeps projects through clearAll too [expect 1]",
+    id: "K7 this browser's signed-out storage keeps projects through clearAll too [expect 4]",
     file: REPO,
     find: `    const signedIn = this.namespace !== SIGNED_OUT_NAMESPACE;`,
     replace: `    const signedIn = true;`,
-    expectFailing: only(SIGNED_OUT_CLEAR),
+    expectFailing: only(SIGNED_OUT_CLEAR, LOCAL_CLEAR, LOCAL_EXPLICIT, LOCAL_TWO_TABS),
   },
   {
     id: "K8 an empty owner is taken for a cloud copy [expect 2]",
