@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.92.3 — 2026-12-11
+
+### Fixed
+
+- Fixed: when this browser already had cloud storage chosen, signing in, signing out, or choosing Discard on the switch back to local storage deleted the projects you had made here while signed in with local storage. They are now kept in this browser. For now they do not appear on the Projects page. A later release will show them again.
+
 ## 0.92.2 — 2026-12-06
 
 ### Fixed
