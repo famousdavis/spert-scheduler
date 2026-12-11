@@ -50,6 +50,29 @@ const SIGNED_OUT_NAMESPACE = "local";
 const RECOVERABLE_SCHEMA_VERSION = 21;
 
 /**
+ * ACCT26 hotfix 2 (v0.92.3): whether a stored value in a signed-in (uid) namespace is PROVEN to be a copy of a cloud
+ * project — an object whose `owner` is a non-empty string — and so may be removed when the cloud's answer no longer
+ * names it, at a cloud-mode sign-out or change of user, and at Discard. Every create in local storage leaves `owner`
+ * null (`addProject`, `cloneProject`, `loadSampleProject`, the import's Add and Copy), and an honest cloud document
+ * always carries one: the driver has written it since cloud sync began (v0.12.0), the rules bind it at create since
+ * v0.42.6 and freeze it since A-01. So a value without one — or that will not parse — may be the only copy of what
+ * the user made here, and is kept. Before v0.92.3 these removals took everything: when this browser's storage mode was
+ * already "cloud" (another person's choice, or an invitation's switch), signing in swept the user's local work.
+ * The trade (SD-3): a cloud document whose own owner-role member stripped its `owner` by a crafted write would linger.
+ */
+function isCloudCopy(raw: string | null): boolean {
+  if (raw === null) return false;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value !== "object" || value === null) return false;
+    const owner = (value as { owner?: unknown }).owner;
+    return typeof owner === "string" && owner !== "";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * CI-5 (v0.79.x audit): the largest a single cloud-delivered project may be and still be mirrored to
  * localStorage. A legitimate project serialises well under Firestore's 1 MB document limit (simulation
  * samples are stripped on save); a crafted ~1 MB document of control characters serialises to ~5 M JSON
@@ -622,12 +645,14 @@ export class LocalStorageRepository implements ProjectRepository {
     for (const key of Object.keys(localStorage)) {
       if (!key.startsWith(prefix)) continue;
       const id = key.slice(prefix.length);
-      if (id !== "" && !keepSet.has(id)) localStorage.removeItem(key);
+      // v0.92.3: only a proven cloud copy (`isCloudCopy`); what the user made in local storage stays, unlisted.
+      if (id !== "" && !keepSet.has(id) && isCloudCopy(localStorage.getItem(key))) localStorage.removeItem(key);
     }
   }
 
   /**
-   * Remove every project key in the current namespace and the index itself. SD-3 (v0.79.x audit): sweeps by key
+   * Remove every project key in the current namespace (v0.92.3: in a signed-in one, every proven cloud copy) and the
+   * index itself. SD-3 (v0.79.x audit): sweeps by key
    * PREFIX, not just the indexed ids, so an orphaned cloud-mirror copy the index no longer names cannot outlive a
    * sign-out or a Discard (the sign-out cleanup and the Cloud→Local Discard both clear the signed-in UID namespace).
    * Was: only `this.list()`'s ids, which left UID-namespace orphans behind. Idempotent. Touches only this namespace's
@@ -635,8 +660,13 @@ export class LocalStorageRepository implements ProjectRepository {
    */
   clearAll(): void {
     const prefix = `${KEY_PREFIX_BASE}:${this.namespace}:`;
+    // v0.92.3: in a signed-in (uid) namespace only a proven cloud copy goes (`isCloudCopy`), so a cloud-mode sign-out,
+    // a change of user and Discard keep what the user made in local storage, unlisted. The signed-out namespace is
+    // cleared whole, as before.
+    const signedIn = this.namespace !== SIGNED_OUT_NAMESPACE;
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith(prefix)) localStorage.removeItem(key);
+      if (!key.startsWith(prefix)) continue;
+      if (!signedIn || isCloudCopy(localStorage.getItem(key))) localStorage.removeItem(key);
     }
     localStorage.removeItem(this.indexKey);
   }

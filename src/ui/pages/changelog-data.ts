@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.92.3",
+    date: "2026-12-11",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "Fixed: when this browser already had cloud storage chosen, signing in, signing out, or choosing Discard on the switch back to local storage deleted the projects you had made here while signed in with local storage. They are now kept in this browser. For now they do not appear on the Projects page. A later release will show them again.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.92.2",
     date: "2026-12-06",
     sections: [

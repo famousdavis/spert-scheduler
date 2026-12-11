@@ -385,9 +385,9 @@ describe("WI-130 — a load lists every project stored in this browser's signed-
 
   it("C2 SD-3: clearing a signed-in user's storage (sign-out cleanup / Discard) now removes a key its list does not name too — an orphaned cloud-mirror copy must not outlive the wipe; other namespaces stay untouched", () => {
     const user = new LocalStorageRepository("uid-A");
-    user.save(project("q1", "Quebec"));
+    user.save({ ...project("q1", "Quebec"), owner: "uid-A" });
     // q2: a stale cloud-mirror copy the index never named (deleted elsewhere / no longer shared).
-    storeRaw("uid-A", "q2", JSON.stringify(project("q2", "Romeo")));
+    storeRaw("uid-A", "q2", JSON.stringify({ ...project("q2", "Romeo"), owner: "uid-B" }));
     tabA.save(project("p1", "Alpha"));
     setStorageNamespace("uid-A");
 

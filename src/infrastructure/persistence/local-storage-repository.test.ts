@@ -238,9 +238,9 @@ describe("CI-5/SD-3 — resilient cloud mirror and orphan sweep (v0.79.x audit)"
   it("SD-3: replaceIndex sweeps a UID-namespace data key the cloud no longer names — indexed or orphaned", () => {
     const repo = new LocalStorageRepository("uid-X");
     repo.save(makeProject({ id: "a" }));
-    repo.save(makeProject({ id: "b", name: "B" }));
+    repo.save(makeProject({ id: "b", name: "B", owner: "uid-X" }));
     // An orphan the index never named — a stale mirror copy from an earlier cloud answer.
-    localStorage.setItem("spert:project:uid-X:orphan", JSON.stringify(makeProject({ id: "orphan" })));
+    localStorage.setItem("spert:project:uid-X:orphan", JSON.stringify(makeProject({ id: "orphan", owner: "uid-Y" })));
 
     repo.replaceIndex(["a"]);
 
@@ -261,14 +261,67 @@ describe("CI-5/SD-3 — resilient cloud mirror and orphan sweep (v0.79.x audit)"
 
   it("SD-3: clearAll sweeps an unindexed orphan in a UID namespace", () => {
     const repo = new LocalStorageRepository("uid-X");
-    repo.save(makeProject({ id: "a" }));
-    localStorage.setItem("spert:project:uid-X:orphan", JSON.stringify(makeProject({ id: "orphan" })));
+    repo.save(makeProject({ id: "a", owner: "uid-X" }));
+    localStorage.setItem("spert:project:uid-X:orphan", JSON.stringify(makeProject({ id: "orphan", owner: "uid-Y" })));
 
     repo.clearAll();
 
     expect(localStorage.getItem("spert:project:uid-X:a")).toBeNull();
     expect(localStorage.getItem("spert:project:uid-X:orphan")).toBeNull();
     expect(localStorage.getItem("spert:project-index:uid-X")).toBeNull();
+  });
+});
+
+/**
+ * ACCT26 hotfix 2 (v0.92.3): in a signed-in (uid) namespace only a proven cloud copy is removed: a stored value that
+ * parses as an object with a non-empty string `owner`. Every create in local storage leaves `owner` null, and an honest
+ * cloud document always carries one, so anything else may be the only copy of what the user made here.
+ */
+describe("ACCT26 v0.92.3 — a signed-in user's storage keeps what they made in local storage", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const STORED: [string, "kept" | "removed", string][] = [
+    ["owner null (made in local storage)", "kept", JSON.stringify(makeProject({ id: "k", owner: null }))],
+    ["owner absent", "kept", JSON.stringify({ ...makeProject({ id: "k" }), owner: undefined })],
+    ["owner an empty string", "kept", JSON.stringify({ ...makeProject({ id: "k" }), owner: "" })],
+    ["a value that is not an object", "kept", "42"],
+    ["a value that will not parse", "kept", "{not json"],
+    ["owner this user (their cloud copy)", "removed", JSON.stringify(makeProject({ id: "k", owner: "uid-X" }))],
+    ["owner another user (a shared copy)", "removed", JSON.stringify(makeProject({ id: "k", owner: "uid-Y" }))],
+  ];
+  const KEY = "spert:project:uid-X:k";
+
+  it.each(STORED)("replaceIndex, for a key the cloud does not name: %s is %s", (_label, expected, raw) => {
+    localStorage.setItem(KEY, raw);
+    localStorage.setItem("spert:project-index:uid-X", JSON.stringify(["k"]));
+
+    new LocalStorageRepository("uid-X").replaceIndex(["other"]);
+
+    expect(localStorage.getItem(KEY) === null ? "removed" : "kept").toBe(expected);
+    // The index is the cloud's, as before: a kept key is not listed.
+    expect(localStorage.getItem("spert:project-index:uid-X")).toBe(JSON.stringify(["other"]));
+  });
+
+  it.each(STORED)("clearAll: %s is %s", (_label, expected, raw) => {
+    localStorage.setItem(KEY, raw);
+    localStorage.setItem("spert:project-index:uid-X", JSON.stringify(["k"]));
+
+    new LocalStorageRepository("uid-X").clearAll();
+
+    expect(localStorage.getItem(KEY) === null ? "removed" : "kept").toBe(expected);
+    expect(localStorage.getItem("spert:project-index:uid-X")).toBeNull();
+  });
+
+  it("clearAll in this browser's signed-out storage still removes every project, whatever its owner", () => {
+    localStorage.setItem("spert:project:local:a", JSON.stringify(makeProject({ id: "a", owner: null })));
+    localStorage.setItem("spert:project:local:b", "{not json");
+
+    new LocalStorageRepository("local").clearAll();
+
+    expect(localStorage.getItem("spert:project:local:a")).toBeNull();
+    expect(localStorage.getItem("spert:project:local:b")).toBeNull();
   });
 });
 
