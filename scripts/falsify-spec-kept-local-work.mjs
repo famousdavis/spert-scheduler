@@ -68,17 +68,17 @@ export const mutations = [
     expectFailing: only(C4, C5, C6, ...KEPT.map((r) => CLEAR + r)),
   },
   {
-    id: "K3 only a null owner counts as made in local storage: an absent one is taken for a cloud copy [expect 2]",
+    id: "K3 only a null owner counts as made in local storage: an absent or empty one is taken for a cloud copy [expect 4]",
     file: REPO,
     find: `    return typeof owner === "string" && owner !== "";`,
     replace: `    return owner !== null;`,
-    expectFailing: only(SWEEP + KEPT[1], CLEAR + KEPT[1]),
+    expectFailing: only(SWEEP + KEPT[1], CLEAR + KEPT[1], SWEEP + KEPT[2], CLEAR + KEPT[2]),
   },
   {
     id: "K4 a value that will not parse is taken for a cloud copy [expect 2]",
     file: REPO,
-    find: `  } catch {\n    return false;\n  }\n}`,
-    replace: `  } catch {\n    return true;\n  }\n}`,
+    find: `    return typeof owner === "string" && owner !== "";\n  } catch {\n    return false;`,
+    replace: `    return typeof owner === "string" && owner !== "";\n  } catch {\n    return true;`,
     expectFailing: only(SWEEP + KEPT[4], CLEAR + KEPT[4]),
   },
   {
