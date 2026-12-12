@@ -88,7 +88,7 @@ import { fakeAuth } from "./fakes/auth";
 import { fakeFirestore } from "./fakes/firestore";
 import { asRow, makeProject } from "./support";
 import {
-  A, B, acceptHere, fakeDriver, hint, inOrder, liveCacheOf, log, newPage, recordOnServer, registerFakeSync, restore,
+  A, B, acceptHere, at, fakeDriver, hint, inOrder, liveCacheOf, log, newPage, recordOnServer, registerFakeSync, restore,
   settle, type FakeDriver,
 } from "./session-support";
 
@@ -160,6 +160,8 @@ describe("T6: a sign-out by choice (§8.1)", () => {
     ]);
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
+    // Ruling 21: the end step only after the settle — never inside the sign-out's own steps, with or without rows.
+    expect(at("endStep*")).toBeGreaterThan(at("status:signedOut"));
     expect(d.unsettled).toEqual([]);
     // §8.1: the invite token is cleared; the session is over; the target is `local`.
     expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBeNull();

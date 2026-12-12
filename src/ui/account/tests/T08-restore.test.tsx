@@ -123,9 +123,14 @@ describe("T8: with the hint", () => {
     await act(async () => {
       await continueWithoutSigningIn();
     });
-    await act(() => settle());
+    await act(() => settle(50));
     expect(log).toContain("replaceFirestore");
+    // The Terms read was in flight on the ended instance: it rejected `aborted`, and nothing of the ended session ran
+    // after it — no settle, no §6.2 step (the collection screen, the target, the list).
+    expect(fakeFirestore.reads.filter((r) => r.path === `users/${A.uid}`)).toHaveLength(1);
     expect(probe()).toBe("signedOut:Browser plan");
+    expect(getStoreWriteTarget()).toBe("local");
+    expect(log.filter((l) => l.startsWith("nav:"))).toEqual(["nav:/projects"]);
     expect(hint()).toBeNull();
     expect(localStorage.getItem(TOS_ACCEPTED_KEY)).toBeNull();
     expect(useSessionStore.getState().user).toBeNull();
