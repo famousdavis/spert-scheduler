@@ -14,22 +14,35 @@
 import {
   doc,
   getDoc,
+  getDocFromServer,
   setDoc,
   deleteDoc,
   deleteField,
   getDocs,
+  getDocsFromServer,
   collection,
   query,
   where,
   onSnapshot,
   runTransaction,
 } from "firebase/firestore";
-import type { Unsubscribe, QueryDocumentSnapshot } from "firebase/firestore";
+import type { Firestore, Unsubscribe, QueryDocumentSnapshot } from "firebase/firestore";
 import {
   db,
   getResendInvite,
   getRevokeInvite,
 } from "./firebase";
+import { InFlightRegistry, within } from "./in-flight-registry";
+import type { HoldCandidate, InFlightEntry } from "./in-flight-registry";
+import {
+  appendProjectOrder,
+  mergeSettings,
+  readSettings,
+  removeFromProjectOrder,
+  resetSettings,
+  writeProjectOrder,
+} from "./firestore-settings";
+import type { AccountSettingsValues, SettingsRead } from "./firestore-settings";
 import {
   sanitizeForFirestore,
   stripFirestoreFields,
@@ -43,19 +56,12 @@ import type {
 import { SCHEMA_VERSION } from "@domain/models/types";
 import type { Project, UserPreferences } from "@domain/models/types";
 import { ProjectSchema } from "@domain/schemas/project.schema";
-import {
-  clearRetainedPreferences,
-  readPreferencesPerField,
-  setRetainedPreferences,
-  withRetainedPreferences,
-} from "@infrastructure/persistence/preferences-repository";
 import { applyMigrations } from "@infrastructure/persistence/migrations";
 import type { LoadError } from "@infrastructure/persistence/local-storage-repository";
 import { LEAVE_REASONS } from "./leave-reasons";
 import type { LeaveOutcome } from "./leave-reasons";
 
 const PROJECTS_COL = "spertscheduler_projects";
-const SETTINGS_COL = "spertscheduler_settings";
 
 export type ProjectRole = "owner" | "editor" | "viewer";
 
@@ -66,6 +72,38 @@ export interface FirestoreProjectMeta {
   owner: string;
   members: Record<string, ProjectRole>;
 }
+
+/** A project as a list load returns it: the document's `owner` and `members` attached as `_owner` and `_members`. */
+export type CloudProject = Project & { _owner: string; _members: Record<string, ProjectRole> };
+
+/**
+ * A row the driver received from the account, and whether it is SERVER-CONFIRMED: read with
+ * `metadata.hasPendingWrites === false` (ACCOUNT-CONTRACT §7.1; design §1.3: only a confirmed row counts as evidence
+ * that the account holds it). A listener delivers confirmed rows only; a list load marks each.
+ */
+export interface ReceivedRow {
+  project: CloudProject;
+  confirmed: boolean;
+}
+
+/** What a list load returns. `confirmed` maps each loaded project's id to whether its row was confirmed (K7). */
+export interface LoadAllResult {
+  projects: CloudProject[];
+  errors: LoadError[];
+  confirmed: ReadonlyMap<string, boolean>;
+}
+
+/** The upload's own fields for its create (design 1d §3.5 step 3). */
+export interface UploadIdentity {
+  /** The id this account minted for the item (the upload record's `accountId`). */
+  accountId: string;
+  /** The item's own `createdAt` and `name`: rung (c) of the recogniser depends on both (§3.4). */
+  createdAt: string;
+  name: string;
+}
+
+/** Whether a document exists on the server, as an id THIS account minted can tell (ACCOUNT-CONTRACT §7.1). */
+export type ServerPresence = "found" | "absent" | "other-error";
 
 /** Maximum document size warning threshold (bytes). */
 const DOC_SIZE_WARNING_BYTES = 800_000;
@@ -83,10 +121,7 @@ const DOC_SIZE_WARNING_BYTES = 800_000;
  *   and delete path for a project that would otherwise vanish without a trace.
  */
 type ProcessDocResult =
-  | {
-      kind: "ok";
-      project: Project & { _owner: string; _members: Record<string, ProjectRole> };
-    }
+  | { kind: "ok"; project: CloudProject }
   | { kind: "future_version"; error: LoadError }
   | { kind: "invalid"; error: LoadError };
 
@@ -95,16 +130,17 @@ type ProcessDocResult =
  * Re-derives id/name from the snapshot so each call site stays a one-liner.
  */
 function invalidDocResult(
-  docSnap: QueryDocumentSnapshot,
+  id: string,
+  raw: Record<string, unknown>,
   type: LoadError["type"],
   message: string,
   details: string,
-): ProcessDocResult {
-  const stripped = stripFirestoreFields(docSnap.data());
+): ParsedDoc {
+  const stripped = stripFirestoreFields(raw);
   return {
     kind: "invalid",
     error: {
-      projectId: docSnap.id,
+      projectId: id,
       projectName: typeof stripped.name === "string" ? stripped.name : undefined,
       type,
       source: "cloud",
@@ -125,15 +161,121 @@ function mayUpdateProject(raw: Record<string, unknown>, uid: string): boolean {
   return role === "owner" || role === "editor";
 }
 
+/** One document read and checked, before the driver attaches anything or writes. */
+type ParsedDoc =
+  | { kind: "ok"; parsed: Project; wasMigrated: boolean }
+  | { kind: "future_version"; error: LoadError; schemaVersion: number }
+  | { kind: "invalid"; error: LoadError };
+
+/**
+ * Reads one stored project document into a typed Project: the future-version guard, the version backstop, the
+ * migrations, then Zod. Pure: it writes nothing. Every read path shares it (a list load, `load`, the listener), so
+ * they cannot disagree about what a document holds.
+ */
+function parseProjectDoc(id: string, raw: Record<string, unknown>): ParsedDoc {
+  const stripped = stripFirestoreFields(raw);
+  const schemaVersion = typeof stripped.schemaVersion === "number" ? stripped.schemaVersion : 1;
+
+  // Future-version guard BEFORE migrate/parse: there is nothing to migrate
+  // backward to, and Zod would "succeed" by silently dropping the fields
+  // this build doesn't know about.
+  if (schemaVersion > SCHEMA_VERSION) {
+    return {
+      kind: "future_version",
+      schemaVersion,
+      error: {
+        projectId: id,
+        projectName: typeof stripped.name === "string" ? stripped.name : undefined,
+        type: "future_version",
+        source: "cloud",
+        message: "Project was created with a newer version of SPERT Scheduler",
+        details: `Project schema version: ${schemaVersion}, App schema version: ${SCHEMA_VERSION}. Please update the app.`,
+      },
+    };
+  }
+
+  // CI-1 backstop (v0.79.x audit): reject a non-positive-integer version
+  // (e.g. -1e20) before applyMigrations, which would otherwise loop forever
+  // and freeze the browser on load. Mirrors validateSchemaVersion in the
+  // local repo; an invalid cloud doc is skipped like any other.
+  if (!Number.isSafeInteger(schemaVersion) || schemaVersion < 1) {
+    return invalidDocResult(id, raw, "validation", "Project data is invalid and could not be loaded",
+      "The project's version number is not valid.");
+  }
+
+  let data: unknown = { id, ...stripped };
+  const wasMigrated = schemaVersion < SCHEMA_VERSION;
+  if (wasMigrated) {
+    try {
+      data = applyMigrations(data, schemaVersion, SCHEMA_VERSION);
+    } catch {
+      return invalidDocResult(id, raw, "migration", "Project could not be upgraded and was not loaded",
+        "An error occurred while updating the project to the current version.");
+    }
+  }
+
+  const result = ProjectSchema.safeParse(data);
+  if (!result.success) {
+    return invalidDocResult(id, raw, "validation", "Project data is invalid and could not be loaded",
+      "The project's data did not match the expected format.");
+  }
+  return { kind: "ok", parsed: result.data as Project, wasMigrated };
+}
+
+/** The parsed project with the document's `owner` and `members` attached as the app reads them from a list load. */
+function asCloudProject(parsed: Project, raw: Record<string, unknown>): CloudProject {
+  return {
+    ...parsed,
+    _owner: raw.owner as string,
+    _members: raw.members as Record<string, ProjectRole>,
+  };
+}
+
+/** The current instance, read at this moment (the live binding); throws when Firebase is not configured. */
+function requireDbNow(): Firestore {
+  if (!db) throw new Error("Firestore not initialized");
+  return db;
+}
+
+/**
+ * A browser item brought to this build's schema for the upload, then checked by Zod. Throws for an item this build
+ * cannot read: a future version, an invalid version, a failed migration or a failed parse. The upload never writes
+ * one (nothing is lost: the item stays in this browser).
+ */
+function migrateForUpload(project: Project): Project {
+  const version = typeof project.schemaVersion === "number" ? project.schemaVersion : 1;
+  if (!Number.isSafeInteger(version) || version < 1 || version > SCHEMA_VERSION) {
+    throw new Error(`The project's version (${String(project.schemaVersion)}) cannot be uploaded by this build.`);
+  }
+  const data = version < SCHEMA_VERSION ? applyMigrations(project, version, SCHEMA_VERSION) : project;
+  const result = ProjectSchema.safeParse(data);
+  if (!result.success) throw new Error("The project's data did not match the expected format.");
+  return result.data as Project;
+}
+
+/**
+ * K5's strip for a project the upload writes to the account (design §1.1 "K5-stripped"): no `_owner`, no `_members`,
+ * no scenario's `simulationResults`.
+ */
+function stripForUpload(project: Project): Project {
+  const { _owner, _members, ...rest } = project as Project & { _owner?: unknown; _members?: unknown }; // NOSONAR — intentional destructuring discard
+  return stripSimulationResultsForCloud(rest as Project);
+}
+
 /**
  * Firestore project storage driver.
- * All methods require an active Firestore connection (db !== null).
+ * All methods require an active Firestore connection (db !== null), and each reads `db` at the moment of use: after
+ * `replaceFirestore()` every call goes to the new instance (ACCOUNT-CONTRACT §8 step 2).
  */
 export class FirestoreDriver {
   private uid: string;
   private saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private pendingSaves = new Map<string, Project>();
   private onSaveErrorCb: ((error: unknown) => void) | null = null;
+  /** The in-flight registry (1d §3.7): every save, create and forward, with the project as written. */
+  private registry = new InFlightRegistry();
+  /** Set by `dropRegistry()`: this session's driver starts no more upgrade saves. */
+  private sessionEnded = false;
 
   constructor(uid: string) {
     this.uid = uid;
@@ -142,16 +284,19 @@ export class FirestoreDriver {
   // -- Project CRUD -----------------------------------------------------------
 
   /**
-   * Load all projects the user has access to.
-   * Returns projects with _owner and _members metadata attached, plus a
-   * LoadError entry for each future-version document (v0.50.1) — those are
-   * excluded from `projects` and must not be resaved by this client.
+   * Load all projects the user has access to, FROM THE SERVER (`getDocsFromServer`, contract K7 / §9.4: a list that
+   * may have come from the cache is never shown as the account's; offline it rejects instead of answering the last
+   * list read). Returns projects with `_owner` and `_members` attached, a LoadError for each future-version or invalid
+   * document, and for each loaded project whether its row was server-confirmed (`hasPendingWrites === false`; a
+   * server read still includes this client's own in-flight writes, marked pending).
+   *
+   * A migrated document's upgrade save is STARTED, never awaited (design 1d §3.6, ruling 26): the load answers from
+   * its read alone, whatever the write does. It is started only while `isCurrent()` says the load still belongs to
+   * the running session (the load slot's check, after the read).
    */
-  async loadAll(): Promise<{
-    projects: (Project & { _owner: string; _members: Record<string, ProjectRole> })[];
-    errors: LoadError[];
-  }> {
+  async loadAll(opts: { isCurrent?: () => boolean } = {}): Promise<LoadAllResult> {
     if (!db) throw new Error("Firestore not initialized");
+    const isCurrent = opts.isCurrent ?? (() => true);
 
     // ⚠️ This filter's SHAPE is a security boundary, not a convenience.
     // firestore.rules constrains `list` on this collection to
@@ -170,120 +315,61 @@ export class FirestoreDriver {
       collection(db, PROJECTS_COL),
       where(`members.${this.uid}`, "in", ["owner", "editor", "viewer"])
     );
-    const snap = await getDocs(q);
-    const projects: (Project & {
-      _owner: string;
-      _members: Record<string, ProjectRole>;
-    })[] = [];
+    const snap = await getDocsFromServer(q);
+    const projects: CloudProject[] = [];
     const errors: LoadError[] = [];
+    const confirmed = new Map<string, boolean>();
 
     for (const docSnap of snap.docs) {
-      const result = await this.processProjectDoc(docSnap);
+      const result = this.processProjectDoc(docSnap, isCurrent);
       // CI-3: both non-ok outcomes carry a LoadError now (future-version AND
       // invalid), so an un-loadable project always surfaces for recovery
       // instead of a schema-invalid one vanishing without a trace.
-      if (result.kind === "ok") projects.push(result.project);
-      else errors.push(result.error);
+      if (result.kind === "ok") {
+        projects.push(result.project);
+        confirmed.set(result.project.id, docSnap.metadata?.hasPendingWrites === false);
+      } else {
+        errors.push(result.error);
+      }
     }
 
-    return { projects, errors };
+    return { projects, errors, confirmed };
   }
 
   /**
-   * Processes a single Firestore document snapshot into a typed Project.
-   * May write back to Firestore if schema migration was applied (write-forward pattern).
+   * Processes a single Firestore document snapshot into a typed Project. Synchronous since v0.93.0: when the
+   * document was migrated, its upgrade save is started (registered `forward`) and NOT awaited (ruling 26).
    * Returns a discriminated ProcessDocResult: "invalid" for corrupted/unreadable
    * documents (CI-3: surfaced as a LoadError, was silently skipped),
    * "future_version" for documents written by a newer app build (v0.50.1 guard —
    * mirrors local storage's validateSchemaVersion).
    */
-  private async processProjectDoc(
+  private processProjectDoc(
     docSnap: QueryDocumentSnapshot,
-  ): Promise<ProcessDocResult> {
+    isCurrent: () => boolean,
+  ): ProcessDocResult {
     const raw = docSnap.data();
-    const stripped = stripFirestoreFields(raw);
-    const projectData = { id: docSnap.id, ...stripped };
+    const result = parseProjectDoc(docSnap.id, raw);
+    if (result.kind !== "ok") return { kind: result.kind, error: result.error } as ProcessDocResult;
 
-    const schemaVersion =
-      typeof stripped.schemaVersion === "number" ? stripped.schemaVersion : 1;
-
-    // Future-version guard BEFORE migrate/parse: there is nothing to migrate
-    // backward to, and Zod would "succeed" by silently dropping the fields
-    // this build doesn't know about.
-    if (schemaVersion > SCHEMA_VERSION) {
-      return {
-        kind: "future_version",
-        error: {
-          projectId: docSnap.id,
-          projectName:
-            typeof stripped.name === "string" ? stripped.name : undefined,
-          type: "future_version",
-          source: "cloud",
-          message: "Project was created with a newer version of SPERT Scheduler",
-          details: `Project schema version: ${schemaVersion}, App schema version: ${SCHEMA_VERSION}. Please update the app.`,
-        },
-      };
-    }
-
-    // CI-1 backstop (v0.79.x audit): reject a non-positive-integer version
-    // (e.g. -1e20) before applyMigrations, which would otherwise loop forever
-    // and freeze the browser on load. Mirrors validateSchemaVersion in the
-    // local repo; an invalid cloud doc is skipped like any other.
-    if (!Number.isSafeInteger(schemaVersion) || schemaVersion < 1) {
-      return invalidDocResult(
-        docSnap,
-        "validation",
-        "Project data is invalid and could not be loaded",
-        "The project's version number is not valid.",
-      );
-    }
-
-    let data: unknown = projectData;
-    const wasMigrated = schemaVersion < SCHEMA_VERSION;
-    if (wasMigrated) {
-      try {
-        data = applyMigrations(data, schemaVersion, SCHEMA_VERSION);
-      } catch {
-        return invalidDocResult(
-          docSnap,
-          "migration",
-          "Project could not be upgraded and was not loaded",
-          "An error occurred while updating the project to the current version.",
-        );
-      }
-    }
-
-    const result = ProjectSchema.safeParse(data);
-    if (!result.success) {
-      return invalidDocResult(
-        docSnap,
-        "validation",
-        "Project data is invalid and could not be loaded",
-        "The project's data did not match the expected format.",
-      );
-    }
-
-    const parsed = result.data as Project;
-
-    if (wasMigrated && mayUpdateProject(raw, this.uid)) {
+    if (result.wasMigrated && mayUpdateProject(raw, this.uid)) {
       // The upgrade's own save, made BEFORE `_owner` and `_members` are attached below: the rules' field list names
       // neither, so a save carrying them was refused for every document (v0.91.4, WI-128 option A; until then each
       // list load retried it, refused, for every old project). Only an owner or an editor tries it. Logged if refused,
       // never reported (WI-128): it carries no change of the user's.
-      await this.doSave(parsed, false);
+      // v0.93.0 (ruling 26): started, never awaited; only while the load is current.
+      this.startForward(result.parsed, isCurrent);
     }
 
     // Callers read the aliases from what loadAll returns (useCloudSync takes `_owner` as `owner`), so they stay here.
-    const project: Project & {
-      _owner: string;
-      _members: Record<string, ProjectRole>;
-    } = {
-      ...parsed,
-      _owner: raw.owner as string,
-      _members: raw.members as Record<string, ProjectRole>,
-    };
+    return { kind: "ok", project: asCloudProject(result.parsed, raw) };
+  }
 
-    return { kind: "ok", project };
+  /** Starts an upgrade save (`forward`), never awaited; not once this session's registry is dropped. */
+  private startForward(project: Project, isCurrent: () => boolean): void {
+    if (this.sessionEnded || !isCurrent()) return;
+    // Not awaited: doSave catches its own errors, so the promise never rejects.
+    this.doSave(project, "forward");
   }
 
   /**
@@ -292,59 +378,37 @@ export class FirestoreDriver {
   async load(id: string): Promise<Project | null> {
     if (!db) throw new Error("Firestore not initialized");
 
-    const ref = doc(db, PROJECTS_COL, id);
-    const snap = await getDoc(ref);
+    const snap = await getDoc(doc(db, PROJECTS_COL, id));
     if (!snap.exists()) return null;
 
     const raw = snap.data();
-    const stripped = stripFirestoreFields(raw);
-    const projectData = { id: snap.id, ...stripped };
-
-    // Migrate
-    let data: unknown = projectData;
-    const schemaVersion =
-      typeof stripped.schemaVersion === "number"
-        ? stripped.schemaVersion
-        : 1;
-
-    // Future-version guard (v0.50.1): mirrors processProjectDoc. No richer
-    // error channel here — this method has no production callers today; the
-    // guard keeps the public API safe for whenever it is called.
-    if (schemaVersion > SCHEMA_VERSION) {
+    const result = parseProjectDoc(snap.id, raw);
+    // Future-version guard (v0.50.1): no richer error channel here — this method has no production callers today;
+    // the guard keeps the public API safe for whenever it is called.
+    if (result.kind === "future_version") {
       console.warn(
-        `Project ${id} has schemaVersion ${schemaVersion}, newer than this app's ${SCHEMA_VERSION} — update the app to load it.`
+        `Project ${id} has schemaVersion ${result.schemaVersion}, newer than this app's ${SCHEMA_VERSION} — update the app to load it.`
       );
       return null;
     }
-
-    const wasMigrated = schemaVersion < SCHEMA_VERSION;
-    if (wasMigrated) {
-      data = applyMigrations(data, schemaVersion, SCHEMA_VERSION);
-    }
-
-    // Validate
-    const result = ProjectSchema.safeParse(data);
-    if (!result.success) return null;
+    if (result.kind !== "ok") return null;
 
     // Re-attach `owner` from the raw document. `stripFirestoreFields` removes
     // `owner` before Zod parse; ProjectSchema then applies .default(null), so
     // `result.data.owner` is always null after parse. Without this re-attach,
     // any caller of `driver.load()` receives a project with `owner: null`,
     // silently suppressing the SharingSection ownership gate.
-    // Matches the identical re-attach pattern in `subscribeToProject` (~line 414)
-    // and the `_owner` re-attachment in `processProjectDoc` (~line 136).
-    const project = {
-      ...(result.data as Project),
-      owner: (raw.owner as string | undefined) ?? null,
-    };
+    // Matches the identical re-attach pattern in `subscribeToProject`
+    // and the `_owner` re-attachment in `processProjectDoc`.
+    const project = { ...result.parsed, owner: (raw.owner as string | undefined) ?? null };
 
     // Write-forward: persist migrated schema immediately to prevent
     // multi-device race where a v0.19.x client overwrites patched fields.
     // It names neither `_owner` nor `_members` (this method never attaches them), and only an owner or an editor tries
     // it (v0.91.4, WI-128 option A). Logged if refused, never reported (WI-128): like loadAll's, this save carries no
-    // change of the user's.
-    if (wasMigrated && mayUpdateProject(raw, this.uid)) {
-      await this.doSave(project, false);
+    // change of the user's. v0.93.0: started and registered `forward`, never awaited, as loadAll's (ruling 26).
+    if (result.wasMigrated && mayUpdateProject(raw, this.uid)) {
+      this.startForward(project, () => true);
     }
 
     return project;
@@ -353,11 +417,16 @@ export class FirestoreDriver {
   /**
    * Create a new project with ownership.
    * Sets owner and members fields — only used for new projects.
+   * v0.93.0: registered `create` in the in-flight registry with the project as written (1d §3.7).
    */
   async create(project: Project): Promise<void> {
     if (!db) throw new Error("Firestore not initialized");
+    await this.registry.track("create", project, this.writeCreate(project));
+  }
 
-    const ref = doc(db, PROJECTS_COL, project.id);
+  /** The create's write itself, with every synchronous refusal of the SDK turned into a rejection. */
+  private async writeCreate(project: Project): Promise<void> {
+    const ref = doc(requireDbNow(), PROJECTS_COL, project.id);
     const cleaned = stripSimulationResultsForCloud(project);
     // eslint-disable-next-line sonarjs/no-unused-vars
     const { id: _id, ...rest } = cleaned; // NOSONAR — intentional destructuring discard
@@ -429,6 +498,49 @@ export class FirestoreDriver {
   }
 
   /**
+   * The upload's create (design 1d §3.5 step 3): the item written to the account under the id the upload record
+   * minted, `owner` this account, `members` `{ [uid]: "owner" }`, migrated to this build's schema, K5-stripped
+   * (`_owner`, `_members`, every scenario's `simulationResults`), with the ITEM'S OWN `createdAt` and `name` (rung (c)
+   * of the recogniser depends on both). It NEVER enters the in-flight registry (ruling 1): its upload record covers
+   * it, and a hold of it would make a second account item (I7). Rejects when refused, and for an item this build
+   * cannot read (a future version, a failed migration or a failed parse): nothing is written then.
+   */
+  async createForUpload(project: Project, identity: UploadIdentity): Promise<void> {
+    const ref = doc(requireDbNow(), PROJECTS_COL, identity.accountId);
+    const migrated = migrateForUpload(stripForUpload(project));
+    // eslint-disable-next-line sonarjs/no-unused-vars
+    const { id: _id, owner: _ownerField, ...rest } = migrated; // NOSONAR — intentional destructuring discard
+    const data = {
+      ...sanitizeForFirestore({
+        ...rest,
+        createdAt: identity.createdAt,
+        name: identity.name,
+        schemaVersion: SCHEMA_VERSION,
+        owner: this.uid,
+        members: { [this.uid]: "owner" as ProjectRole },
+      }),
+      updatedAt: new Date().toISOString(),
+    };
+    await setDoc(ref, data);
+  }
+
+  /**
+   * Whether the document with an id THIS account minted is on the server (ACCOUNT-CONTRACT §7.1, design 1d §3.5
+   * step 2), read from the server (`getDocFromServer`). The rules refuse a `get` of a missing document exactly as they
+   * refuse another account's, so `permission-denied` means absent here, as does a document that does not exist; any
+   * other error (offline, `unavailable`, an ended instance) is `other-error`: the record stays `pending`. Never throws.
+   */
+  async docExistsOnServer(id: string): Promise<ServerPresence> {
+    try {
+      const snap = await getDocFromServer(doc(requireDbNow(), PROJECTS_COL, id));
+      return snap.exists() ? "found" : "absent";
+    } catch (e) {
+      const code = (e as { code?: unknown } | null | undefined)?.code;
+      return code === "permission-denied" || code === "not-found" ? "absent" : "other-error";
+    }
+  }
+
+  /**
    * Save a project (debounced). Never sets owner/members.
    * Strips simulation results before saving.
    *
@@ -456,7 +568,7 @@ export class FirestoreDriver {
         this.saveTimers.delete(project.id);
         const p = this.pendingSaves.get(project.id);
         this.pendingSaves.delete(project.id);
-        if (p) this.doSave(p);
+        if (p) this.doSave(p, "save");
       }, 200)
     );
   }
@@ -471,72 +583,77 @@ export class FirestoreDriver {
       this.saveTimers.delete(project.id);
       this.pendingSaves.delete(project.id);
     }
-    await this.doSave(project);
+    await this.doSave(project, "save");
   }
 
   /**
-   * Write one project. It catches its own errors: each is logged, and reported to `onSaveError` unless `report` is
-   * false — as for the save a load makes to upgrade a project, which carries no change of the user's (WI-128).
+   * Write one project, registered in the in-flight registry under `kind` with the project as written (1d §3.7). It
+   * catches its own errors: each is logged, and reported to `onSaveError` for a `save` but never for a `forward` — the
+   * save a load makes to upgrade a project, which carries no change of the user's (WI-128).
    */
-  private async doSave(project: Project, report = true): Promise<void> {
+  private async doSave(project: Project, kind: "save" | "forward"): Promise<void> {
     if (!db) return;
-
     try {
-      const cleaned = stripSimulationResultsForCloud(project);
-      // eslint-disable-next-line sonarjs/no-unused-vars
-      const { id: _docId, ...rest } = cleaned; // NOSONAR — intentional destructuring discard
-      // ⚠️ Q#32 INCIDENT RECORD — see createProject above for the full account,
-      // including which of this repo's two contradictory records is the true one.
-      //
-      // Until v0.64.9 this line wrote `serverTimestamp()` and had to be attached
-      // AFTER the sanitize pass, because the client sentinel's enumerable
-      // `_methodName` property survives `Object.entries` and the recursive
-      // sanitizer rebuilt it as the plain map `{ _methodName: 'serverTimestamp' }`
-      // — the shape that leaked into production `spertscheduler_projects` docs.
-      //
-      // ⚠️ The ordering rule is not obsolete, only inapplicable HERE. It is live
-      // at `writeUserProfiles` in `AuthProvider.tsx`, where the sentinel is still
-      // spread in after `sanitizeForFirestore`, and the guard that was pinned to
-      // this site has been re-pointed there rather than deleted.
-      const data = {
-        ...sanitizeForFirestore({
-          ...rest,
-          schemaVersion: SCHEMA_VERSION,
-        }),
-        updatedAt: new Date().toISOString(),
-      };
-
-      // Check document size
-      const jsonSize = new Blob([JSON.stringify(data)]).size;
-      if (import.meta.env.DEV && jsonSize > DOC_SIZE_WARNING_BYTES) {
-        console.warn(
-          `Project "${project.name}" is ${(jsonSize / 1024).toFixed(0)} KB — approaching Firestore 1 MB limit.`
-        );
-      }
-
-      // mergeFields (not merge:true). `merge: true` performs a *deep*
-      // merge on map fields — so ganttAppearance was being merged with the
-      // server-side map field-by-field, leaving keys that had transitioned
-      // to undefined (e.g. cleared custom colors after a preset click)
-      // alive on the server. v0.45.6 patched that by emitting deleteField()
-      // sentinels for cleared keys, but mixing deleteField sentinels with
-      // regular values in the same nested map proved unreliable in practice
-      // (a freshly-set sibling like customCompletedColor would not survive).
-      //
-      // mergeFields explicitly lists the top-level keys to update; each
-      // named field is wholesale REPLACED with the value in `data`. No deep
-      // merge, no sentinels needed: the new ganttAppearance map simply
-      // omits any cleared sub-field. Owner/members are excluded so they
-      // stay under the control of create() and removeCollaborator().
-      const mergeFields = Object.keys(data).filter(
-        (k) => k !== "owner" && k !== "members"
-      );
-      const ref = doc(db, PROJECTS_COL, project.id);
-      await setDoc(ref, data, { mergeFields });
+      await this.registry.track(kind, project, this.writeSave(project));
     } catch (e) {
       console.error("Firestore write error:", e);
-      if (report) this.onSaveErrorCb?.(e);
+      if (kind === "save") this.onSaveErrorCb?.(e);
     }
+  }
+
+  /** A save's write itself, with every synchronous refusal of the SDK turned into a rejection. */
+  private async writeSave(project: Project): Promise<void> {
+    const cleaned = stripSimulationResultsForCloud(project);
+    // eslint-disable-next-line sonarjs/no-unused-vars
+    const { id: _docId, ...rest } = cleaned; // NOSONAR — intentional destructuring discard
+    // ⚠️ Q#32 INCIDENT RECORD — see createProject above for the full account,
+    // including which of this repo's two contradictory records is the true one.
+    //
+    // Until v0.64.9 this line wrote `serverTimestamp()` and had to be attached
+    // AFTER the sanitize pass, because the client sentinel's enumerable
+    // `_methodName` property survives `Object.entries` and the recursive
+    // sanitizer rebuilt it as the plain map `{ _methodName: 'serverTimestamp' }`
+    // — the shape that leaked into production `spertscheduler_projects` docs.
+    //
+    // ⚠️ The ordering rule is not obsolete, only inapplicable HERE. It is live
+    // at `writeUserProfiles` in `AuthProvider.tsx`, where the sentinel is still
+    // spread in after `sanitizeForFirestore`, and the guard that was pinned to
+    // this site has been re-pointed there rather than deleted.
+    const data = {
+      ...sanitizeForFirestore({
+        ...rest,
+        schemaVersion: SCHEMA_VERSION,
+      }),
+      updatedAt: new Date().toISOString(),
+    };
+
+    // Check document size
+    const jsonSize = new Blob([JSON.stringify(data)]).size;
+    if (import.meta.env.DEV && jsonSize > DOC_SIZE_WARNING_BYTES) {
+      console.warn(
+        `Project "${project.name}" is ${(jsonSize / 1024).toFixed(0)} KB — approaching Firestore 1 MB limit.`
+      );
+    }
+
+    // mergeFields (not merge:true). `merge: true` performs a *deep*
+    // merge on map fields — so ganttAppearance was being merged with the
+    // server-side map field-by-field, leaving keys that had transitioned
+    // to undefined (e.g. cleared custom colors after a preset click)
+    // alive on the server. v0.45.6 patched that by emitting deleteField()
+    // sentinels for cleared keys, but mixing deleteField sentinels with
+    // regular values in the same nested map proved unreliable in practice
+    // (a freshly-set sibling like customCompletedColor would not survive).
+    //
+    // mergeFields explicitly lists the top-level keys to update; each
+    // named field is wholesale REPLACED with the value in `data`. No deep
+    // merge, no sentinels needed: the new ganttAppearance map simply
+    // omits any cleared sub-field. Owner/members are excluded so they
+    // stay under the control of create() and removeCollaborator().
+    const mergeFields = Object.keys(data).filter(
+      (k) => k !== "owner" && k !== "members"
+    );
+    const ref = doc(requireDbNow(), PROJECTS_COL, project.id);
+    await setDoc(ref, data, { mergeFields });
   }
 
   /**
@@ -610,7 +727,7 @@ export class FirestoreDriver {
    */
   subscribeToProject(
     id: string,
-    callback: (project: Project) => void,
+    callback: (project: Project, row: ReceivedRow) => void,
     onError?: (error: unknown) => void,
     onFutureVersion?: (info: {
       schemaVersion: number;
@@ -623,50 +740,31 @@ export class FirestoreDriver {
     return onSnapshot(
       ref,
       (snap) => {
+        // A snapshot carrying this page's own unsent write is no evidence the account holds it (contract §7.1):
+        // dropped, as at 7e7de54. So every row passed up is server-confirmed (ruling 42).
         if (snap.metadata.hasPendingWrites) return;
         if (!snap.exists()) return;
 
         const raw = snap.data();
-        const stripped = stripFirestoreFields(raw);
-        const projectData = { id: snap.id, ...stripped };
-
-        // Migrate
-        let data: unknown = projectData;
-        const schemaVersion =
-          typeof stripped.schemaVersion === "number"
-            ? stripped.schemaVersion
-            : 1;
-
-        if (schemaVersion > SCHEMA_VERSION) {
-          onFutureVersion?.({ schemaVersion, appSchemaVersion: SCHEMA_VERSION });
+        const result = parseProjectDoc(snap.id, raw);
+        if (result.kind === "future_version") {
+          onFutureVersion?.({ schemaVersion: result.schemaVersion, appSchemaVersion: SCHEMA_VERSION });
           return;
         }
-
-        if (schemaVersion < SCHEMA_VERSION) {
-          try {
-            data = applyMigrations(data, schemaVersion, SCHEMA_VERSION);
-          } catch {
-            return;
-          }
-        }
-
-        // Validate
-        const result = ProjectSchema.safeParse(data);
-        if (!result.success) return;
+        if (result.kind !== "ok") return;
 
         // LU1 fix (Lesson 38): re-attach `owner` from the raw doc.
         // `stripFirestoreFields` strips `owner` before Zod parse, so without
         // this re-attach every snapshot would clobber the in-memory `owner`
         // back to the schema default (null), suppressing the SharingSection
         // owner gate ~1s after Add Project / Clone Project.
-        // Cast to Project (same loosening as the loadAll path) because Zod's
-        // Scenario schema has some optional fields the TS interface marks as
-        // required — pre-existing schema/type drift, unrelated to this fix.
         const project = {
-          ...(result.data as Project),
+          ...result.parsed,
           owner: (raw.owner as string | undefined) ?? null,
         };
-        callback(project);
+        // v0.93.0 (ruling 42): the confirmed row, as a list load returns it, so a caller can keep the last confirmed
+        // row this page received for each project.
+        callback(project, { project: asCloudProject(result.parsed, raw), confirmed: true });
       },
       (error) => {
         console.error(`Snapshot listener failed for project ${id}:`, error);
@@ -810,47 +908,56 @@ export class FirestoreDriver {
     return res.data;
   }
 
-  // -- Preferences ------------------------------------------------------------
+  // -- Settings (v0.93.0, ACCT26; 1d §3.6, 1f ruling 49, E7; `projectOrder` 1c §3.9) ---------------------
 
-  /** WI-68: the read is per field, so a value a newer release wrote that this
-   *  copy does not understand costs only that one setting. It used to cost all
-   *  of them: one `partial().safeParse` over the whole document returned `{}`,
-   *  and `useCloudSync` then applied nothing at all.
-   *
-   *  The unreadable raw values are retained under this UID in the preferences
-   *  repository's shared map — the same key `StorageProvider` sets as the
-   *  storage namespace on sign-in — so `resetPreferences` clears the cloud side
-   *  and the local side together. */
-  async loadPreferences(): Promise<Partial<UserPreferences>> {
-    if (!db) return {};
-    try {
-      const ref = doc(db, SETTINGS_COL, this.uid);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        clearRetainedPreferences(this.uid);
-        return {};
-      }
-      const { valid, retained } = readPreferencesPerField(snap.data());
-      setRetainedPreferences(this.uid, retained);
-      return valid;
-    } catch (e) {
-      console.error("Failed to load cloud preferences:", e);
-      return {};
-    }
+  /** The account's settings, from the server: absent → `ready({})`; any error → `unreachable` (never `{}`). */
+  readSettings(): Promise<SettingsRead> {
+    return readSettings(this.uid);
   }
 
-  /** ⚠️ Deliberately a WHOLE-DOCUMENT `setDoc` with no `{ merge: true }`.
-   *  `resetPreferences` writes exactly `DEFAULT_USER_PREFERENCES`, and four
-   *  optional keys (`globalCalendar`, `defaultHolidayCountry`,
-   *  `targetFinishGreenPct`, `targetFinishAmberPct`) are absent from it. Under
-   *  a merge those would survive the reset in the cloud and come back on the
-   *  next load. The values this copy could not read are written back here
-   *  instead, and a reset clears them first. */
+  /** A merge of the changed account keys only. Rejects when refused. */
+  mergeSettings(changed: Partial<UserPreferences>): Promise<void> {
+    return mergeSettings(this.uid, changed);
+  }
+
+  /** Reset: defaults for account keys, `deleteField()` for the four optional ones; never per-device or the order. */
+  resetSettings(defaults: UserPreferences): Promise<void> {
+    return resetSettings(this.uid, defaults);
+  }
+
+  appendProjectOrder(id: string): Promise<void> {
+    return appendProjectOrder(this.uid, id);
+  }
+
+  removeFromProjectOrder(id: string): Promise<void> {
+    return removeFromProjectOrder(this.uid, id);
+  }
+
+  writeProjectOrder(ids: readonly string[]): Promise<void> {
+    return writeProjectOrder(this.uid, ids);
+  }
+
+  // The whole-document `savePreferences` and the old `loadPreferences` are RETIRED (1d §3.6): the account's settings
+  // are read by `readSettings` (three states) and written by `mergeSettings` / `resetSettings`, never as a whole
+  // document, and the account side keeps no retained map. The two below are thin deprecated wrappers kept only for
+  // `use-cloud-sync.ts`, which the integration package (WP4) rewires; neither writes the whole document.
+
+  /** @deprecated WP4 replaces the caller with `readSettings()`. An unreachable read answers `{}` here, as before. */
+  async loadPreferences(): Promise<AccountSettingsValues> {
+    const read = await this.readSettings();
+    if (read.state === "unreachable") {
+      console.error("Failed to load cloud preferences:", read.error);
+      return {};
+    }
+    // eslint-disable-next-line sonarjs/no-unused-vars
+    const { projectOrder: _order, ...values } = read.values; // NOSONAR — intentional destructuring discard
+    return values;
+  }
+
+  /** @deprecated WP4 replaces the caller with explicit `mergeSettings` writes. A MERGE of every account key now. */
   async savePreferences(prefs: UserPreferences): Promise<void> {
-    if (!db) return;
     try {
-      const ref = doc(db, SETTINGS_COL, this.uid);
-      await setDoc(ref, sanitizeForFirestore(withRetainedPreferences(this.uid, prefs)));
+      await this.mergeSettings(prefs);
     } catch (e) {
       console.error("Failed to save cloud preferences:", e);
       this.onSaveErrorCb?.(e);
@@ -872,8 +979,50 @@ export class FirestoreDriver {
       this.saveTimers.delete(id);
       const p = this.pendingSaves.get(id);
       this.pendingSaves.delete(id);
-      if (p) this.doSave(p);
+      if (p) this.doSave(p, "save");
     }
+  }
+
+  // -- The in-flight registry (v0.93.0, ACCT26; 1d §3.7, 1e §3.7) --------------
+
+  /**
+   * The bounded flush of a sign-out by choice (ACCOUNT-CONTRACT §8.1; ruling 43): fires every debounce timer now,
+   * then waits for every `save` and `create` entry to settle, for at most `timeoutMs`. It never waits for a `forward`
+   * (offline one never settles, and it carries no change of the person's). Returns the `save` and `create` entries
+   * still unsettled or failed. Never rejects.
+   */
+  async flush(timeoutMs = 5000): Promise<{ unsettled: InFlightEntry[] }> {
+    this.flushPendingSaves();
+    const waiting = this.registry.unsettledChanges().filter((e) => !e.failed);
+    await within(Promise.all(waiting.map((e) => e.settled)), timeoutMs);
+    return { unsettled: this.registry.unsettledChanges() };
+  }
+
+  /**
+   * What a hold takes when the store no longer has the project (1d §3.7 "Hold content"; ruling 28): for each project
+   * with an unsettled or failed `save` or `create`, or a debounce timer not yet fired, the NEWEST project as written.
+   * A `forward` alone is never a candidate.
+   */
+  unsettledForHold(): HoldCandidate[] {
+    const newest = new Map<string, Project>();
+    for (const entry of this.registry.unsettledChanges()) newest.set(entry.projectId, entry.project);
+    for (const [id, project] of this.pendingSaves) newest.set(id, project);
+    return [...newest].map(([projectId, project]) => ({ projectId, project }));
+  }
+
+  /** Every registry entry, in the order entered (read-only use: tests and the sign-out's census). */
+  inFlightEntries(): InFlightEntry[] {
+    return this.registry.list();
+  }
+
+  /**
+   * The session boundary (1d §3.7 row 6, after any hold, before `replaceFirestore()`): debounce timers cancelled
+   * unsent, every entry forgotten (a write still in flight settles unseen), and no further upgrade save started.
+   */
+  dropRegistry(): void {
+    this.cancelPendingSaves();
+    this.registry.drop();
+    this.sessionEnded = true;
   }
 
   /**

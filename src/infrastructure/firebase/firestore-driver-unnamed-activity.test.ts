@@ -24,6 +24,8 @@ vi.mock("firebase/firestore", () => ({
   deleteDoc: vi.fn(),
   deleteField: vi.fn(() => "__delete__"),
   getDocs: vi.fn(),
+  // v0.93.0 (K7): loadAll reads the list from the server.
+  getDocsFromServer: vi.fn(),
   collection: vi.fn(),
   query: vi.fn(),
   where: vi.fn(),
@@ -33,7 +35,7 @@ vi.mock("firebase/firestore", () => ({
   updateDoc: vi.fn(),
 }));
 
-import { getDocs } from "firebase/firestore";
+import { getDocsFromServer } from "firebase/firestore";
 import { FirestoreDriver } from "./firestore-driver";
 import {
   createProject,
@@ -83,12 +85,12 @@ function projectWithActivityNamed(name: string): Project {
 
 describe("FirestoreDriver.loadAll with an unnamed activity", () => {
   beforeEach(() => {
-    vi.mocked(getDocs).mockReset();
+    vi.mocked(getDocsFromServer).mockReset();
   });
 
   it("loads a project whose activity has an empty name", async () => {
     const project = projectWithActivityNamed("");
-    vi.mocked(getDocs).mockResolvedValue({ docs: [docFor(project)] } as never);
+    vi.mocked(getDocsFromServer).mockResolvedValue({ docs: [docFor(project)] } as never);
 
     const result = await new FirestoreDriver(UID).loadAll();
 
@@ -101,7 +103,7 @@ describe("FirestoreDriver.loadAll with an unnamed activity", () => {
 
   it("loads a project whose activity name is whitespace only", async () => {
     const project = projectWithActivityNamed("   ");
-    vi.mocked(getDocs).mockResolvedValue({ docs: [docFor(project)] } as never);
+    vi.mocked(getDocsFromServer).mockResolvedValue({ docs: [docFor(project)] } as never);
 
     const result = await new FirestoreDriver(UID).loadAll();
 
@@ -110,7 +112,7 @@ describe("FirestoreDriver.loadAll with an unnamed activity", () => {
 
   it("control: a named project loads, so the harness can produce both answers", async () => {
     const project = projectWithActivityNamed("Design");
-    vi.mocked(getDocs).mockResolvedValue({ docs: [docFor(project)] } as never);
+    vi.mocked(getDocsFromServer).mockResolvedValue({ docs: [docFor(project)] } as never);
 
     const result = await new FirestoreDriver(UID).loadAll();
 
@@ -133,7 +135,7 @@ describe("FirestoreDriver.loadAll with an unnamed activity", () => {
         },
       ],
     } as unknown as Project;
-    vi.mocked(getDocs).mockResolvedValue({ docs: [docFor(broken)] } as never);
+    vi.mocked(getDocsFromServer).mockResolvedValue({ docs: [docFor(broken)] } as never);
 
     const result = await new FirestoreDriver(UID).loadAll();
 
@@ -145,7 +147,7 @@ describe("FirestoreDriver.loadAll with an unnamed activity", () => {
   it("one unnamed activity no longer hides the other projects in the account", async () => {
     const unnamed = projectWithActivityNamed("");
     const healthy = projectWithActivityNamed("Design");
-    vi.mocked(getDocs).mockResolvedValue({
+    vi.mocked(getDocsFromServer).mockResolvedValue({
       docs: [docFor(unnamed), docFor(healthy)],
     } as never);
 

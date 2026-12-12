@@ -146,16 +146,30 @@ function freshSession(): ResolvedSession {
 }
 
 /**
+ * The CURRENT Firestore instance, read at the moment of use (v0.93.0, ACCT26): `db` is a live binding that
+ * `replaceFirestore()` swaps at a sign-out, so it is never captured into a variable or a parameter held across an
+ * `await` (ACCOUNT-CONTRACT §8 step 2). Throws when Firebase is not configured; every caller is inside a `try`.
+ */
+function currentDb(): Firestore {
+  if (!db) throw new Error("Firestore not initialized");
+  return db;
+}
+
+/** The session's Read-mode snapshot document, on the current instance. */
+function snapshotDocRef(sessionId: string): DocumentReference {
+  return doc(currentDb(), AI_SESSIONS_COL, sessionId, "snapshot", "current");
+}
+
+/**
  * Resolve which session id to use: resume a live stored session, or mint a new
  * one. Returns `null` only on a hard read failure (caller aborts start).
  */
 async function resolveSessionId(
-  database: Firestore,
   storedId: string | null
 ): Promise<ResolvedSession | null> {
   if (!storedId) return freshSession();
   try {
-    const snap = await getDoc(doc(database, AI_SESSIONS_COL, storedId));
+    const snap = await getDoc(doc(currentDb(), AI_SESSIONS_COL, storedId));
     if (!snap.exists()) {
       clearLastSeq(storedId);
       return freshSession();
@@ -205,14 +219,13 @@ async function endEarlierSession(
 }
 
 async function createFreshSession(
-  database: Firestore,
   sessionId: string,
   consentRead: boolean,
   projectId: string
 ): Promise<boolean> {
   setLastSeq(sessionId, 0);
   try {
-    await setDoc(doc(database, AI_SESSIONS_COL, sessionId), {
+    await setDoc(doc(currentDb(), AI_SESSIONS_COL, sessionId), {
       createdAt: serverTimestamp(),
       lastActiveAt: serverTimestamp(),
       expiresAt: sevenDaysOut(),
@@ -247,15 +260,13 @@ function revertConsentUpgrade(snapshotRef: DocumentReference, err: unknown): "ab
 }
 
 async function resumeSession(
-  database: Firestore,
   sessionId: string,
   consentRead: boolean,
   prevConsentRead: boolean,
   projectId: string
 ): Promise<ResumeResult> {
-  const snapshotRef = doc(database, AI_SESSIONS_COL, sessionId, "snapshot", "current");
   try {
-    await updateDoc(doc(database, AI_SESSIONS_COL, sessionId), {
+    await updateDoc(doc(currentDb(), AI_SESSIONS_COL, sessionId), {
       consentRead,
       openProductId: projectId,
       lastActiveAt: serverTimestamp(),
@@ -263,7 +274,7 @@ async function resumeSession(
       expiresAt: sevenDaysOut(),
     });
     if (prevConsentRead && !consentRead) {
-      deleteDoc(snapshotRef).catch(() => {});
+      deleteDoc(snapshotDocRef(sessionId)).catch(() => {});
     }
     return "ok";
   } catch (err) {
@@ -280,13 +291,13 @@ async function resumeSession(
       // consentRead lingers true until the session self-heals on the next resume, the AI has nothing
       // to read.
       writeConsentLocal(false);
-      deleteDoc(snapshotRef).catch(() => {});
+      deleteDoc(snapshotDocRef(sessionId)).catch(() => {});
       console.error("[AI] Consent downgrade write failed; kept Read off and aborted resume:", err);
       return "abort";
     }
     if (!prevConsentRead && consentRead) {
       // Privilege upgrade (off → Read) failed transiently — symmetric revert.
-      return revertConsentUpgrade(snapshotRef, err);
+      return revertConsentUpgrade(snapshotDocRef(sessionId), err);
     }
     console.error("[AI] Resume reconciliation failed; proceeding:", err);
     return "ok";
@@ -395,10 +406,9 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
 
   // ── Snapshot writer (sanitize body, THEN attach sentinels) ─────────────────
   const writeSnapshot = useCallback(() => {
-    const database = db;
     const project = productRef.current;
     const sessionId = activeSessionIdRef.current;
-    if (!database || !project || !sessionId) return;
+    if (!db || !project || !sessionId) return;
     if (!consentReadRef.current) return; // Read Mode gate
     if (!cacheRef.current) cacheRef.current = new ScenarioScheduleCache();
     const full = buildProjectSnapshot(
@@ -418,7 +428,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
     // sanitizeForFirestore ran over the body ONLY; the serverTimestamp()/
     // expiresAt sentinels are attached to the top-level payload here, never
     // recursed through the sanitizer (which would flatten a FieldValue).
-    setDoc(doc(database, AI_SESSIONS_COL, sessionId, "snapshot", "current"), {
+    setDoc(doc(db, AI_SESSIONS_COL, sessionId, "snapshot", "current"), {
       project: body,
       updatedAt: serverTimestamp(),
       expiresAt: sevenDaysOut(),
@@ -590,12 +600,11 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
 
   // ── Start session ──────────────────────────────────────────────────────────
   const startSession = useCallback(async (consentRead: boolean): Promise<boolean> => {
-    const database = db;
-    if (!database || !isFirebaseAvailable || !project) return false;
+    if (!db || !isFirebaseAvailable || !project) return false;
     if (startSessionInFlightRef.current) return false;
     startSessionInFlightRef.current = true;
     try {
-      const resolved = await resolveSessionId(database, localStorage.getItem(AI_SESSION_ID_KEY));
+      const resolved = await resolveSessionId(localStorage.getItem(AI_SESSION_ID_KEY));
       if (!resolved) return false;
       let { sessionId } = resolved;
       let prevConsentRead = resolved.prevConsentRead;
@@ -625,7 +634,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
         // regress to 0 — the server-side snapshot may already carry the higher
         // value from before the reload. The fresh/recreate path below re-zeroes.
         lastAppliedSeqRef.current = getLastSeq(sessionId);
-        const outcome = await resumeSession(database, sessionId, consentRead, prevConsentRead, project.id);
+        const outcome = await resumeSession(sessionId, consentRead, prevConsentRead, project.id);
         if (outcome === "abort") { activeSessionIdRef.current = null; return false; }
         if (outcome === "recreate") {
           sessionId = crypto.randomUUID();
@@ -637,7 +646,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
       }
       if (prevConsentRead === null) {
         lastAppliedSeqRef.current = 0;
-        const created = await createFreshSession(database, sessionId, consentRead, project.id);
+        const created = await createFreshSession(sessionId, consentRead, project.id);
         if (!created) { activeSessionIdRef.current = null; return false; }
       }
 
