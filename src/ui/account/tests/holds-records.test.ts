@@ -139,6 +139,18 @@ describe("Close", () => {
     expect(s.getItem(projectKey(U, items[1]!.srcKey))).toBeNull();
     expect(JSON.parse(s.getItem(projectIndexKey(U))!)).toEqual([]);
     expect(s.getItem(holdKey(U, items[2]!.srcKey))).toBeNull();
+    // Held rows and holds were never on show signed out (I3): the moved line does not count them.
+    expect(readMovedLine(s)).toBeNull();
+  });
+
+  // Falsifier: count every removed row in closeMove (the line reads n: 2 here).
+  it("the moved line counts local rows only (I3)", async () => {
+    const items = [
+      await moved("local", "local", makeProject("L1")),
+      await moved("local", "local", makeProject("L2")),
+      await moved("held", U, makeProject("Held")),
+    ];
+    await closeMove(s, U, items, { keepLocal: false, now: Date.parse("2026-12-12T10:00:00Z") });
     expect(readMovedLine(s)).toEqual({ n: 2, date: "2026-12-12T10:00:00.000Z" });
   });
 
