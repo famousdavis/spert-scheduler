@@ -46,6 +46,7 @@ export function safeParseConsent(raw: string | null): AiConsent | null {
 /** Build the ordered ops subscription query for seq > afterSeq. */
 export function buildOpsQuery(sessionId: string, afterSeq: number) {
   return query(
+    // `db` read now, the live binding (v0.93.0): a resubscribe after a sign-out's instance swap reads the new one.
     collection(db!, AI_SESSIONS_COL, sessionId, "ops"),
     where("seq", ">", afterSeq),
     orderBy("seq", "asc"),

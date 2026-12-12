@@ -119,9 +119,8 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
  * @return {Promise<boolean>} True on a confirmed server teardown.
  */
 async function runServerTeardown(sessionId: string, cause: string = "Sign-out"): Promise<boolean> {
-  const database = db;
   const callable = getTeardownAiSession();
-  if (!database || !callable) return false;
+  if (!db || !callable) return false;
   // Offline: fail fast and deterministically; the caller parks the marker so it
   // is retried on the next load / when back online.
   if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
@@ -133,7 +132,8 @@ async function runServerTeardown(sessionId: string, cause: string = "Sign-out"):
     await withTimeout(
       (async () => {
         try {
-          await deleteDoc(doc(database, AI_SESSIONS_COL, sessionId, "snapshot", "current"));
+          // `db` read here, at the moment of use (the live binding; never a copy held across an await).
+          if (db) await deleteDoc(doc(db, AI_SESSIONS_COL, sessionId, "snapshot", "current"));
         } catch {
           // non-fatal — the Cloud Function removes the snapshot as well
         }

@@ -72,8 +72,13 @@ vi.mock("firebase/firestore", () => ({
   collection: () => ({}),
   query: () => ({}),
   where: () => ({}),
-  getDocs: async () => ({
-    docs: [...cloud.docs].map(([id, data]) => ({ id, data: () => cloud.clone(data) })),
+  // v0.93.0 (K7): loadAll reads the list from the server; every row here is confirmed.
+  getDocsFromServer: async () => ({
+    docs: [...cloud.docs].map(([id, data]) => ({
+      id,
+      data: () => cloud.clone(data),
+      metadata: { hasPendingWrites: false, fromCache: false },
+    })),
   }),
   getDoc: async (ref: { id: string }) => ({
     id: ref.id,
@@ -150,6 +155,13 @@ function datesOf(project: { scenarios: readonly object[] }): unknown[] {
   });
 }
 
+/**
+ * v0.93.0 (ruling 26): a load STARTS its upgrade save and returns without awaiting it. Every case below that reads
+ * what the upgrade save did waits for it to settle first: one task lets the fake's write, and the driver's own
+ * logging of a refusal, run.
+ */
+const afterUpgradeSaves = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
 /** A driver signed in as `uid`, with every save error it reports collected. */
 function driverFor(uid: string): { driver: FirestoreDriver; reported: unknown[] } {
   cloud.caller = uid;
@@ -188,6 +200,7 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     cloud.docs.set("p-cedar", storedBy0772("Cedar", undefined));
     const { driver, reported } = driverFor(OWNER);
     const { projects, errors } = await driver.loadAll();
+    await afterUpgradeSaves();
     expect(cloud.tried, "an upgrade save tried for each project").toEqual(["p-alder", "p-birch", "p-cedar"]);
     expect(cloud.stored, "each let through").toEqual(["p-alder", "p-birch", "p-cedar"]);
     expect(logged.mock.calls.filter(([what]) => what === "Firestore write error:"), "nothing logged").toHaveLength(0);
@@ -208,6 +221,7 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
     const { driver, reported } = driverFor(VIEWER);
     const project = await driver.load("p-alder");
+    await afterUpgradeSaves();
     expect(cloud.tried, "no upgrade save tried").toEqual([]);
     expect(cloud.stored).toEqual([]);
     expect(reported).toEqual([]);
@@ -219,6 +233,7 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
     const { driver, reported } = driverFor(OWNER);
     const project = await driver.load("p-alder");
+    await afterUpgradeSaves();
     expect(cloud.stored, "let through").toEqual(["p-alder"]);
     expect(versionOf("p-alder")).toBe(SCHEMA_VERSION);
     expect(datesOf(cloud.docs.get("p-alder") as { scenarios: object[] })).toEqual([DEC, DEC]);
@@ -231,6 +246,7 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     cloud.docs.set("p-alder", { ...stored, _owner: stored.owner, _members: cloud.clone(stored.members) });
     const { driver, reported } = driverFor(OWNER);
     await driver.loadAll();
+    await afterUpgradeSaves();
     expect(cloud.stored, "let through").toEqual(["p-alder"]);
     expect(versionOf("p-alder")).toBe(SCHEMA_VERSION);
     expect(datesOf(cloud.docs.get("p-alder") as { scenarios: object[] })).toEqual([DEC, DEC]);
@@ -242,6 +258,7 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     cloud.docs.set("p-alder", { ...storedBy0772("Alder", DEC), schemaVersion: SCHEMA_VERSION });
     const { driver, reported } = driverFor(VIEWER);
     const { projects } = await driver.loadAll();
+    await afterUpgradeSaves();
     const project = asTheAppHoldsIt(projects[0]!);
     await driver.saveImmediate({ ...project, name: "Alder, renamed" });
     expect(reported, "the immediate save's refusal").toHaveLength(1);
@@ -256,6 +273,7 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
     const { driver, reported } = driverFor(OWNER);
     const { projects } = await driver.loadAll();
+    await afterUpgradeSaves();
     const project = asTheAppHoldsIt(projects[0]!);
     await driver.saveImmediate({ ...project, name: "Alder, renamed" });
     expect(versionOf("p-alder")).toBe(SCHEMA_VERSION);
@@ -271,8 +289,10 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     cloud.docs.set("p-cedar", storedBy0772("Cedar", undefined));
     const { driver, reported } = driverFor(OWNER);
     await driver.loadAll();
+    await afterUpgradeSaves();
     expect(reported, "the first load reports none").toEqual([]);
     await driver.loadAll();
+    await afterUpgradeSaves();
     expect(cloud.tried, "each upgrade save tried once, at the first load").toEqual(["p-alder", "p-birch", "p-cedar"]);
     expect(cloud.stored, "each let through").toEqual(["p-alder", "p-birch", "p-cedar"]);
     expect(reported, "the second load reports none either").toEqual([]);
@@ -289,6 +309,7 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
       cloud.writes.length = 0;
       cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
       await driverFor(uid).driver.loadAll();
+      await afterUpgradeSaves();
       expect(cloud.writes, `one upgrade write (${uid})`).toHaveLength(1);
       const [write] = cloud.writes;
       expect(write!.dataKeys, `its data (${uid})`).not.toEqual(expect.arrayContaining(["_owner"]));
@@ -301,6 +322,7 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
     const { driver, reported } = driverFor(EDITOR);
     await driver.loadAll();
+    await afterUpgradeSaves();
     expect(cloud.stored).toEqual(["p-alder"]);
     expect(versionOf("p-alder")).toBe(SCHEMA_VERSION);
     expect(cloud.docs.get("p-alder")?.owner).toBe(OWNER);
@@ -312,6 +334,7 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
     const { driver, reported } = driverFor(VIEWER);
     const { projects, errors } = await driver.loadAll();
+    await afterUpgradeSaves();
     expect(cloud.tried, "no upgrade save tried").toEqual([]);
     expect(versionOf("p-alder")).toBe(24);
     expect(errors).toEqual([]);
@@ -330,6 +353,7 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
       (stored.members as Record<string, string>)["uid-wi128-commenter"] = "commenter";
       cloud.docs.set("p-alder", stored);
       await driverFor(uid).driver.load("p-alder");
+      await afterUpgradeSaves();
       outcome[who] = cloud.tried.length > 0;
     }
     expect(outcome).toEqual({ owner: true, editor: true, viewer: false, "unknown role": false, "no role": false });
@@ -339,6 +363,7 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     cloud.docs.set("p-alder", storedBy0772("Alder", DEC));
     const { driver } = driverFor(EDITOR);
     const { projects } = await driver.loadAll();
+    await afterUpgradeSaves();
     expect(projects).toHaveLength(1);
     expect(projects[0]!._owner).toBe(OWNER);
     expect(projects[0]!._members).toEqual({ [OWNER]: "owner", [EDITOR]: "editor", [VIEWER]: "viewer" });
@@ -350,7 +375,9 @@ describe("the save a load makes to upgrade a project (WI-128)", () => {
     cloud.failing.add("p-alder");
     const { driver, reported } = driverFor(OWNER);
     const { projects } = await driver.loadAll();
+    await afterUpgradeSaves();
     const one = await driver.load("p-alder");
+    await afterUpgradeSaves();
     expect(cloud.tried, "tried at both").toEqual(["p-alder", "p-alder"]);
     expect(cloud.stored).toEqual([]);
     expect(logged.mock.calls.filter(([what]) => what === "Firestore write error:"), "each failure logged").toHaveLength(2);
