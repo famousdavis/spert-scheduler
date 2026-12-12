@@ -86,6 +86,7 @@ import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 import { projectOrderSink } from "@ui/account/sinks";
 import { STORAGE_FULL_WITH_HOLDS } from "@ui/account/words";
 import { setHeldStorageFullWords } from "@infrastructure/persistence/local-storage-repository";
+import { runBootPhase } from "@ui/account/core/boot";
 import { cloudSyncBus } from "@infrastructure/persistence/sync-bus";
 import { removeLastScenarioId } from "@infrastructure/persistence/scenario-memory";
 import {
@@ -132,6 +133,12 @@ export { setStoreWriteTarget, getStoreWriteTarget, type StoreWriteTarget };
 
 // APPROVED-WORDS #13: the storage-full line while projects are held for an account (the repository cannot import it).
 setHeldStorageFullWords(STORAGE_FULL_WITH_HOLDS);
+
+// v0.93.0 (ACCT26; 1d §3.1, BUILD-PLAN §1.2): the boot phase, once per page load, at the persistence layer's load —
+// beside the repository's legacy-key migration, which runs at ITS module load just above (the repository cannot import
+// the UI layer, so the call lives here). It never throws. Auth's first report is written by the session controller in
+// this same module instance of `boot.ts`.
+if (typeof localStorage !== "undefined") runBootPhase(localStorage);
 
 /**
  * D92-1 (v0.93.0, ruling 12): the ids an import must treat as taken although the store may not show them — signed out,

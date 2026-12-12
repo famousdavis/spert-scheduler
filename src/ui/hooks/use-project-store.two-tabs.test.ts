@@ -110,6 +110,10 @@ describe("WI-130 — a Dashboard drag in one tab, another tab's project, this br
     expect(reloaded.store.getState().loadErrors.map((e) => [e.projectId, e.type])).toEqual([["zulu", "future_version"]]);
   });
 
+  // v0.93.0 (WP4b): the store module runs the boot phase at its load (1d §3.1), which writes the browser's own boot
+  // record (`spert-scheduler:acct:boot`) once; that record is no write for the person.
+  const personKeys = () => Object.keys(localStorage).filter((k) => !k.startsWith("spert-scheduler:acct:"));
+
   // T4 (SD-3: the cloud's answer swept a uid namespace's mirror copies) is retired with the mirror in v0.93.0
   // (design 1c §3.2, D92-5): signed in, the cloud's answer is written to no key at all. Falsifiers (WP4a report): the
   // mirror put back into `setProjects` → T4 red; the drag ordering `local` whatever the target → T5 red.
@@ -120,7 +124,7 @@ describe("WI-130 — a Dashboard drag in one tab, another tab's project, this br
     tab.store.getState().setProjects([one, two]);
     tab.store.getState().setProjects([one]);
     expect(tab.names()).toEqual(["Cloud One"]);
-    expect(Object.keys(localStorage)).toEqual([]);
+    expect(personKeys()).toEqual([]);
     expect(localStorage.getItem(keyOf("uid-A", one.id))).toBeNull();
   });
 
@@ -133,6 +137,6 @@ describe("WI-130 — a Dashboard drag in one tab, another tab's project, this br
 
     tabA.store.getState().reorderProjects(1, 0);
     expect(tabA.names()).toEqual(["Two", "One"]);
-    expect(Object.keys(localStorage)).toEqual([]);
+    expect(personKeys()).toEqual([]);
   });
 });

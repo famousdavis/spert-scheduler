@@ -57,6 +57,7 @@ import {
 } from "./ai-connectivity-utils";
 import { holdSessionLock, queryLockedNames, sessionLockName } from "./ai-session-lock";
 import { endEarlierAiSession } from "@app/ai-session-teardown";
+import { registerAiDrain } from "@ui/account/session/ai-drain";
 
 // ── Public types ────────────────────────────────────────────────────────────
 export interface AiSessionState {
@@ -543,6 +544,22 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
   }, [makeSessionHandlers]);
 
   useEffect(() => { resubscribeOpsRef.current = resubscribeOps; }, [resubscribeOps]);
+
+  // v0.93.0 (ACCT26; design 1d §3.7 rows 2 and 5): a sign-out stops the op drain before its flush, and "Stay signed
+  // in" restarts it from the stored cursor, for the session that is still this hook's.
+  useEffect(() => {
+    registerAiDrain({
+      stop: () => {
+        opsUnsubRef.current?.(); opsUnsubRef.current = null;
+        if (retryTimerOpsRef.current) { clearTimeout(retryTimerOpsRef.current); retryTimerOpsRef.current = null; }
+        return activeSessionIdRef.current;
+      },
+      restart: (sessionId) => {
+        if (activeSessionIdRef.current === sessionId) resubscribeOpsRef.current?.(sessionId);
+      },
+    });
+    return () => registerAiDrain(null);
+  }, []);
   useEffect(() => { resubscribeSessionRef.current = resubscribeSession; }, [resubscribeSession]);
 
   // ── Heartbeat ──────────────────────────────────────────────────────────────

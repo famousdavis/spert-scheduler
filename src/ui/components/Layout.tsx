@@ -19,6 +19,7 @@ import { LocalStorageWarningBanner } from "./LocalStorageWarningBanner";
 import { InvitationBanner } from "./InvitationBanner";
 import { AiTeardownBanner } from "./AiTeardownBanner";
 import { useCloudSync } from "@ui/hooks/use-cloud-sync";
+import { useAccountNavigation } from "@ui/account/session/navigation";
 import { useInvitationLanding } from "@ui/hooks/useInvitationLanding";
 import { bodyCapped } from "@ui/helpers/active-nav";
 
@@ -47,6 +48,9 @@ export function Layout() {
 
   // Initialize cloud sync (no-op when in local mode)
   useCloudSync();
+
+  // v0.93.0 (ACCT26): the session's steps go to the collection screen from outside React (§6.2 step 3, §8 step 6).
+  useAccountNavigation();
 
   // Sole `useInvitationLanding()` call site — passed as props to InvitationBanner
   // and used here to gate FirstRunBanner / LocalStorageWarningBanner visibility

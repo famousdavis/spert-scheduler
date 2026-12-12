@@ -87,12 +87,13 @@ describe("each state's notice", () => {
     expect(screen.getByText("Verifying invitation…")).toBeInTheDocument();
   });
 
-  it("claimed in local mode: success, the names, and the Settings hint", () => {
+  // v0.93.0 (contract §10: every local-mode tail is deleted). Falsifier: put back the hint → red.
+  it("claimed signed out: success and the names, with no local-mode Settings hint", () => {
     env.user = { uid: "u1" };
     render(<InvitationBanner {...props({ state: "claimed", claimedNames: ["Apollo", "Gemini"] })} />);
     expect(root()).toHaveClass("sf-notice--success");
     expect(screen.getByText("You now have access to: Apollo, Gemini")).toBeInTheDocument();
-    expect(screen.getByText("Switch to Cloud Storage in Settings to view this project.")).toBeInTheDocument();
+    expect(screen.queryByText(/Switch to Cloud Storage/)).toBeNull();
   });
 
   it("claimed in cloud mode: no hint", () => {

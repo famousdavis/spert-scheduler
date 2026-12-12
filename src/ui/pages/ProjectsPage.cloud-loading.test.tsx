@@ -74,6 +74,7 @@ vi.mock("@infrastructure/firebase/firebase", () => ({
   auth: {},
   db: null,
   isFirebaseAvailable: true,
+  replaceFirestore: () => Promise.resolve(), // v0.93.0 (WP4b): a sign-out ends the instance
   getClaimPendingInvitations: () => null,
   getSendInvitationEmail: () => null,
 }));
@@ -102,6 +103,14 @@ vi.mock("@infrastructure/firebase/firestore-driver", () => ({
     }
     cancelPendingSave() {}
     cancelPendingSaves() {}
+    // v0.93.0 (WP4b): the session's steps flush the driver, hold from its registry and drop it at a sign-out.
+    flush() {
+      return Promise.resolve({ unsettled: [] });
+    }
+    unsettledForHold() {
+      return [];
+    }
+    dropRegistry() {}
     flushPendingSaves() {}
     savePreferences() {
       return Promise.resolve();
