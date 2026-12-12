@@ -130,32 +130,32 @@ describe("F20 — after boot: every current-or-older uid key stripped; `local`, 
   });
 
   /*
-   * WP3 finding, pinned here: the capture ran `runSimulationSync`, which returns a run whose `id` is "" (the app's
-   * `runSimulation` stamps `generateId()` over it). `ProjectSchema` needs `id` ≥ 1 character, so every captured value
-   * WITH results is unreadable by the repository until its results are gone. In a uid namespace the boot strip removes
-   * them (it checks the version only, never Zod), so those keys become readable; `local` is never stripped, so F20's
-   * `local` project stays unreadable: by I1 it is untouched and never offered. Its only fault is the results.
+   * F20's `local` project holds results with a real run id (re-captured through v0.92.3's `runSimulation`, WP3 §5): it
+   * is readable, and the boot strip never touches `local`, so it keeps its results. (A first capture through
+   * `runSimulationSync` wrote run ids of "", which no release writes; that artifact is gone.)
+   * Falsifier: strip `local` too (the bytes differ).
    */
-  it("F20's `local` project is unreadable only because of its captured results (a run `id` of \"\")", () => {
+  it("F20's `local` project is readable, keeps its results, and carries a real run id", () => {
     const raw = f.localStorage[local]!;
-    expect(readStoredProject(raw)).toBeNull();
+    expect(readStoredProject(raw)).not.toBeNull();
     const v = JSON.parse(raw) as { scenarios: Record<string, unknown>[] };
-    expect(v.scenarios.map((sc) => (sc.simulationResults as { id: string }).id)).toEqual([""]);
-    for (const sc of v.scenarios) delete sc.simulationResults;
-    expect(readStoredProject(JSON.stringify(v))).not.toBeNull();
+    for (const sc of v.scenarios) expect((sc.simulationResults as { id: string }).id.length).toBeGreaterThan(0);
+    expect(Page.releaseLoad(f).s.getItem(local)).toBe(raw);
   });
 
   // I1 at a later interactive sign-in of U (held): every unreadable key is untouched and never offered.
-  it("U's settle (held): only the readable `owner`-null entry is offered (counted); every unreadable key untouched, never offered", async () => {
+  it("U's settle (held): the readable held `owner`-null entry and the `local` project are offered (counted); every unreadable key untouched, never offered", async () => {
     const page = Page.releaseLoad(f);
     const r = await page.settle(U, []);
     expect(r.cls).toBe("held");
     expect([...r.unreadable].sort()).toEqual([...refused, ...unreadable].sort());
     expect(r.removed).toEqual([]);
+    // `local` owner-null with no row: the contract's ordinary `local` row, counted (1d §3.4 `local` table).
     expect(lines(r.candidates)).toEqual([
+      { source: "local", name: "Signed-out estimate", label: null, counted: true },
       { source: "held", name: "Ulla's results A", label: "savedWhileSignedIn", counted: true },
     ]);
-    expect(count(r)).toBe(1);
+    expect(count(r)).toBe(2);
     expect(listHolds(page.s, U).holds).toEqual([]);
     for (const k of [...refused, ...unreadable, local, preferencesKey(U)]) expect(page.s.getItem(k), k).toBe(f.localStorage[k]);
     expectInvariants(page, [U]);
