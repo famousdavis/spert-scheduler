@@ -3,6 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 import { useProjectStore, type ProjectStore } from "@ui/hooks/use-project-store";
+import { useSessionStore, type AccountStatus } from "@ui/account/session/session-store";
 
 /**
  * WI-112 (v0.76.10) — the ONE definition of "a project created now would never reach the cloud": cloud
@@ -27,20 +28,22 @@ import { useProjectStore, type ProjectStore } from "@ui/hooks/use-project-store"
  * first load still ran, and a create then was dropped.) A project created while that re-fetch runs is sent to the
  * cloud, and the re-fetch's answer then takes it off the list until the projects are next loaded — left, by
  * owner ruling (2026-10-10), to the sign-in design that follows.
- * ⚠️ Cloud storage only (`cloudSyncActive`). Before a remembered sign-in is recognised the app is in local
- * storage, and a project created then is a local one; that moment is left as it is (owner ruling, 2026-10-16).
- * The same gate keeps the pages from loading the project list while the first load runs (WI-113).
+ * v0.93.0 (ACCT26; design 1d §3.8 "The create gate"; WP4b item 4): "restoring, or signed in with the first account
+ * load (list AND settings) not `ready`". It holds while the session restores (the session's own status, read here, so
+ * no effect has to run first) and while the account is `pending` or `unreachable`; signed out, nothing waits. The
+ * same gate keeps the pages from loading the project list meanwhile (WI-113).
  */
-function cloudCreateBlocked(s: ProjectStore): boolean {
-  return s.cloudSyncActive && !s.cloudSyncReady;
+function cloudCreateBlocked(status: AccountStatus, s: ProjectStore): boolean {
+  if (status === "restoring") return true;
+  return status === "signedIn" && !s.cloudSyncReady;
 }
 
-/** The gate, for a component: it re-renders when the gate opens or closes. */
 export function useCloudCreateBlocked(): boolean {
-  return useProjectStore(cloudCreateBlocked);
+  const status = useSessionStore((s) => s.status);
+  const notReady = useProjectStore((s) => !s.cloudSyncReady);
+  return status === "restoring" || (status === "signedIn" && notReady);
 }
 
-/** The gate as it is now, for code outside React. */
 export function isCloudCreateBlocked(): boolean {
-  return cloudCreateBlocked(useProjectStore.getState());
+  return cloudCreateBlocked(useSessionStore.getState().status, useProjectStore.getState());
 }

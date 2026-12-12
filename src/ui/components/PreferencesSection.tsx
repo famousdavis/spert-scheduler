@@ -28,6 +28,13 @@ import { useShallow } from "zustand/react/shallow";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 import HeuristicSuggester from "./HeuristicSuggester";
 import { ScheduleHealthSection } from "./ScheduleHealthSection";
+import { describedByWhile } from "@ui/helpers/cloud-create-gate";
+import { ACCOUNT_SETTINGS_WAIT_LINE } from "@ui/account/words";
+
+/** The wait line's look: the amber note the import sections use for theirs. */
+const WAIT_LINE_CLASS =
+  "mt-3 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-3 text-sm " +
+  "text-amber-700 dark:text-amber-300";
 
 const THEME_LABELS: Record<ThemePreference, string> = {
   light: "Light",
@@ -35,7 +42,14 @@ const THEME_LABELS: Record<ThemePreference, string> = {
   system: "System",
 };
 
+/**
+ * Settings' Preferences. Since v0.93.0 (ACCT26 #10) every ACCOUNT-held control here, and Reset, is greyed out while a
+ * signed-in user's settings are not ready (`pending` until the account's first load answers, or `unreachable`), with
+ * one line at the top saying why; the store refuses those writes then, and this shows it. Theme is per-device
+ * (`PER_DEVICE_KEYS`) and stays editable. Signed out, or ready, nothing is greyed.
+ */
 export function PreferencesSection() {
+  const waiting = usePreferencesStore((s) => s.settingsState === "pending" || s.settingsState === "unreachable");
   const { preferences, updatePreferences, resetPreferences } = usePreferencesStore(
     useShallow((s) => ({
       preferences: s.preferences,
@@ -60,6 +74,9 @@ export function PreferencesSection() {
   const dateFormatId = `${baseId}-dateformat`;
   const heuristicMinId = `${baseId}-hmin`;
   const heuristicMaxId = `${baseId}-hmax`;
+  const waitLineId = `${baseId}-wait`;
+  // Spread onto every account-held control: greyed out, and described by the wait line, while settings are not ready.
+  const held = { disabled: waiting, ...describedByWhile(waiting, waitLineId) };
 
   const handleHeuristicApply = (minPct: number, maxPct: number) => {
     setLocalMinPct(String(minPct));
@@ -97,11 +114,17 @@ export function PreferencesSection() {
         </div>
         <button
           onClick={handleReset}
-          className="text-sm text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400"
+          {...held}
+          className="text-sm text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-gray-500"
         >
           Reset to defaults
         </button>
       </div>
+      {waiting && (
+        <p id={waitLineId} className={WAIT_LINE_CLASS}>
+          {ACCOUNT_SETTINGS_WAIT_LINE}
+        </p>
+      )}
 
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Theme */}
@@ -135,13 +158,14 @@ export function PreferencesSection() {
           <select
             id={trialsId}
             name="defaultTrialCount"
+            {...held}
             value={preferences.defaultTrialCount}
             onChange={(e) =>
               updatePreferences({
                 defaultTrialCount: parseInt(e.target.value, 10),
               })
             }
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {[1000, 5000, 10000, 25000, 50000, 100000].map(
               (n) => (
@@ -161,13 +185,14 @@ export function PreferencesSection() {
           <select
             id={distributionId}
             name="defaultDistributionType"
+            {...held}
             value={preferences.defaultDistributionType}
             onChange={(e) =>
               updatePreferences({
                 defaultDistributionType: e.target.value as DistributionType,
               })
             }
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {DISTRIBUTION_TYPES.map((dt) => (
               <option key={dt} value={dt}>
@@ -185,13 +210,14 @@ export function PreferencesSection() {
           <select
             id={confidenceId}
             name="defaultConfidenceLevel"
+            {...held}
             value={preferences.defaultConfidenceLevel}
             onChange={(e) =>
               updatePreferences({
                 defaultConfidenceLevel: e.target.value as RSMLevel,
               })
             }
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {RSM_LEVELS.map((level) => (
               <option key={level} value={level}>
@@ -209,13 +235,14 @@ export function PreferencesSection() {
           <select
             id={activityTargetId}
             name="defaultActivityTarget"
+            {...held}
             value={preferences.defaultActivityTarget}
             onChange={(e) =>
               updatePreferences({
                 defaultActivityTarget: parseFloat(e.target.value),
               })
             }
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {ACTIVITY_PERCENTILE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -233,13 +260,14 @@ export function PreferencesSection() {
           <select
             id={projectTargetId}
             name="defaultProjectTarget"
+            {...held}
             value={preferences.defaultProjectTarget}
             onChange={(e) =>
               updatePreferences({
                 defaultProjectTarget: parseFloat(e.target.value),
               })
             }
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {PROJECT_PERCENTILE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -257,13 +285,14 @@ export function PreferencesSection() {
           <select
             id={dateFormatId}
             name="dateFormat"
+            {...held}
             value={preferences.dateFormat}
             onChange={(e) =>
               updatePreferences({
                 dateFormat: e.target.value as DateFormatPreference,
               })
             }
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {DATE_FORMATS.map((fmt) => (
               <option key={fmt} value={fmt}>
@@ -296,7 +325,8 @@ export function PreferencesSection() {
                     key={i}
                     type="button"
                     onClick={() => toggleDay(i)}
-                    className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${
+                    {...held}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                       workDaySet.has(i)
                         ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 hover:bg-blue-200 dark:hover:bg-blue-900/60"
                         : "bg-gray-100 text-gray-400 dark:bg-gray-700 dark:text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600"
@@ -322,6 +352,7 @@ export function PreferencesSection() {
           </span>
           <ToggleSwitch
             ariaLabel="Enable dependencies by default"
+            disabled={waiting}
             checked={preferences.defaultDependencyMode}
             onChange={(val) => updatePreferences({ defaultDependencyMode: val })}
           />
@@ -337,6 +368,7 @@ export function PreferencesSection() {
           </span>
           <ToggleSwitch
             ariaLabel="Enable heuristic by default"
+            disabled={waiting}
             checked={preferences.defaultHeuristicEnabled}
             onChange={(val) => updatePreferences({ defaultHeuristicEnabled: val })}
           />
@@ -348,6 +380,7 @@ export function PreferencesSection() {
             <input
               id={heuristicMinId}
               name="defaultHeuristicMinPercent"
+              {...held}
               type="number"
               value={localMinPct}
               onChange={(e) => setLocalMinPct(e.target.value)}
@@ -359,7 +392,7 @@ export function PreferencesSection() {
                   setLocalMinPct(String(preferences.defaultHeuristicMinPercent));
                 }
               }}
-              className="w-16 px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-right tabular-nums focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              className="w-16 px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-right tabular-nums focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
               min={1}
               max={99}
               step={1}
@@ -368,6 +401,7 @@ export function PreferencesSection() {
             <input
               id={heuristicMaxId}
               name="defaultHeuristicMaxPercent"
+              {...held}
               type="number"
               value={localMaxPct}
               onChange={(e) => setLocalMaxPct(e.target.value)}
@@ -379,13 +413,13 @@ export function PreferencesSection() {
                   setLocalMaxPct(String(preferences.defaultHeuristicMaxPercent));
                 }
               }}
-              className="w-20 px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-right tabular-nums focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              className="w-20 px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-right tabular-nums focus:border-blue-400 focus:outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
               min={101}
               max={1000}
               step={1}
             />
           </div>
-          <HeuristicSuggester onApply={handleHeuristicApply} />
+          <HeuristicSuggester onApply={handleHeuristicApply} held={held} />
         </div>
 
         {/* Parkinson's Law Enabled */}
@@ -395,6 +429,7 @@ export function PreferencesSection() {
           </span>
           <ToggleSwitch
             ariaLabel="Enable Parkinson's Law by default"
+            disabled={waiting}
             checked={preferences.defaultParkinsonsLawEnabled ?? true}
             onChange={(val) => updatePreferences({ defaultParkinsonsLawEnabled: val })}
           />
@@ -408,6 +443,7 @@ export function PreferencesSection() {
           greenPct={preferences.targetFinishGreenPct ?? 80}
           amberPct={preferences.targetFinishAmberPct ?? 50}
           onUpdate={updatePreferences}
+          held={held}
         />
 
         {/* Auto-Run Simulation */}
@@ -416,11 +452,12 @@ export function PreferencesSection() {
             <input
               type="checkbox"
               name="autoRunSimulation"
+              {...held}
               checked={preferences.autoRunSimulation}
               onChange={(e) =>
                 updatePreferences({ autoRunSimulation: e.target.checked })
               }
-              className="rounded border-gray-300 dark:border-gray-600"
+              className="rounded border-gray-300 dark:border-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
             />
             <span className="font-medium">Auto-run simulation</span>
             <span className="text-gray-500 dark:text-gray-400">

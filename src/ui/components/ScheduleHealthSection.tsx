@@ -11,13 +11,21 @@ interface ScheduleHealthSectionProps {
   greenPct: number;
   amberPct: number;
   onUpdate: (updates: Partial<UserPreferences>) => void;
+  /**
+   * v0.93.0 (ACCT26 #10): both thresholds are account-held. The Preferences section passes `disabled` while a signed-in
+   * user's settings are not ready, with `aria-describedby` naming its one wait line (this block shows none of its own:
+   * it sits inside that section). Omitted: enabled, as before.
+   */
+  held?: { disabled: boolean; "aria-describedby"?: string };
 }
 
 /**
  * Finish Target — Schedule Health threshold dropdowns.
  * Extracted from PreferencesSection for readability.
  */
-export function ScheduleHealthSection({ greenPct, amberPct, onUpdate }: ScheduleHealthSectionProps) {
+export function ScheduleHealthSection({ greenPct, amberPct, onUpdate, held }: ScheduleHealthSectionProps) {
+  const waiting = held?.disabled ?? false;
+  const describedBy = held?.["aria-describedby"];
   const greenTooLow = greenPct <= 10;
   const amberOptions = RAG_OPTIONS.filter((p) => p < greenPct);
   const baseId = useId();
@@ -35,6 +43,8 @@ export function ScheduleHealthSection({ greenPct, amberPct, onUpdate }: Schedule
           <select
             id={greenId}
             name="targetFinishGreenPct"
+            disabled={waiting}
+            aria-describedby={describedBy}
             value={greenPct}
             onChange={(e) => {
               const newGreen = parseInt(e.target.value, 10);
@@ -48,7 +58,7 @@ export function ScheduleHealthSection({ greenPct, amberPct, onUpdate }: Schedule
               }
               onUpdate(updates);
             }}
-            className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-md text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-400 focus:outline-none"
+            className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-md text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-400 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {RAG_OPTIONS.map((p) => (
               <option key={p} value={p}>P{p}</option>
@@ -64,7 +74,8 @@ export function ScheduleHealthSection({ greenPct, amberPct, onUpdate }: Schedule
             onChange={(e) => {
               onUpdate({ targetFinishAmberPct: parseInt(e.target.value, 10) });
             }}
-            disabled={greenTooLow}
+            disabled={waiting || greenTooLow}
+            aria-describedby={describedBy}
             className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-md text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-400 focus:outline-none disabled:opacity-50"
           >
             {amberOptions.map((p) => (

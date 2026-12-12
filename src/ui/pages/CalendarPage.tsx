@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type Ref } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useProjectStore } from "@ui/hooks/use-project-store";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
@@ -15,6 +15,8 @@ import { isCloudCreateBlocked } from "@ui/hooks/use-cloud-create-blocked";
 import { WorkDayOverrideEditor } from "@ui/components/WorkDayOverrideEditor";
 import { WEEKDAY_LABELS, type Project } from "@domain/models/types";
 import { HeadingRow } from "@ui/components/HeadingRow";
+import { describedByWhile } from "@ui/helpers/cloud-create-gate";
+import { COMPANY_HOLIDAYS_WAIT_LINE } from "@ui/account/words";
 import {
   companyCalendarSummary,
   notInEffectCount,
@@ -91,6 +93,10 @@ export function CalendarPage() {
   const globalCalendar = usePreferencesStore((s) => s.preferences.globalCalendar) ?? { holidays: [] };
   const workDays = usePreferencesStore((s) => s.preferences.workDays) ?? [1, 2, 3, 4, 5];
   const updatePreferences = usePreferencesStore((s) => s.updatePreferences);
+  // ACCT26 #11 (v0.93.0): Company Holidays is account-held — greyed out, with one line saying why, while a signed-in
+  // user's settings are not ready (pending or unreachable). A project's own calendar is never greyed.
+  const companyWaiting = usePreferencesStore((s) => s.settingsState === "pending" || s.settingsState === "unreachable");
+  const companyWaitLineId = useId();
   const formatDate = useDateFormat();
   const [searchParams] = useSearchParams();
   const linkedId = searchParams.get("project");
@@ -157,9 +163,18 @@ export function CalendarPage() {
           }
           bodyClassName="mt-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4"
         >
+          {companyWaiting && (
+            <p
+              id={companyWaitLineId}
+              className="mb-4 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-3 text-sm text-amber-700 dark:text-amber-300"
+            >
+              {COMPANY_HOLIDAYS_WAIT_LINE}
+            </p>
+          )}
           <CalendarEditor
             calendar={globalCalendar}
             onUpdate={(calendar) => updatePreferences({ globalCalendar: calendar })}
+            held={{ disabled: companyWaiting, ...describedByWhile(companyWaiting, companyWaitLineId) }}
           />
         </CalendarRow>
       </section>

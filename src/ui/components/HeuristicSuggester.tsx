@@ -11,9 +11,15 @@ import {
 
 interface HeuristicSuggesterProps {
   onApply: (minPct: number, maxPct: number) => void;
+  /**
+   * v0.93.0 (ACCT26 #10): Apply writes the account-held heuristic defaults, so the Preferences section passes
+   * `disabled` while a signed-in user's settings are not ready, with `aria-describedby` naming its wait line. The opener
+   * and Apply are greyed then; the open panel's two pickers and Cancel write nothing and stay usable. Omitted: enabled.
+   */
+  held?: { disabled: boolean; "aria-describedby"?: string };
 }
 
-export default function HeuristicSuggester({ onApply }: HeuristicSuggesterProps) {
+export default function HeuristicSuggester({ onApply, held }: HeuristicSuggesterProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
   const [selectedSubdomain, setSelectedSubdomain] = useState<string | null>(null);
@@ -52,7 +58,8 @@ export default function HeuristicSuggester({ onApply }: HeuristicSuggesterProps)
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+        {...held}
+        className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
       >
         Suggest defaults for my project type
       </button>
@@ -131,7 +138,8 @@ export default function HeuristicSuggester({ onApply }: HeuristicSuggesterProps)
           <button
             type="button"
             onClick={handleApply}
-            className="mt-2 px-3 py-1 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-1"
+            {...held}
+            className="mt-2 px-3 py-1 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Apply these values
           </button>

@@ -2,10 +2,18 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
+import {
+  ACTIVITY_IMPORT_WAITS_FOR_ACCOUNT, CREATE_WAITS_FOR_ACCOUNT, PROJECT_IMPORT_WAITS_FOR_ACCOUNT,
+} from "@ui/account/words";
+
 /**
  * WI-112 (v0.76.10) — the words and the screen-reader wiring for the controls that create a project,
  * greyed out while the first cloud load runs (`useCloudCreateBlocked`). Kept apart from that hook so a
  * section that only shows them does not import the store.
+ *
+ * v0.93.0 (ACCT26): the Dashboard's line and both import lines are William's approved lines #7 and #9
+ * (`APPROVED-WORDS-sch-v0.93.0.md`), held in `@ui/account/words`; the gate is "restoring, or signed in with the
+ * account's first load not ready". The other lines here are unchanged (no approved replacement).
  *
  * ⚠️ None of them promises anything about time: the load can be slow, or end in failure — and when it
  * fails the controls come back too, so "until … ends" is true in both cases, where "until your
@@ -13,9 +21,8 @@
  * user's settings are still loading, and the controls are still greyed.
  */
 
-/** The Dashboard's line under its greyed-out buttons. */
-export const CLOUD_CREATE_CONTROLS_NOTE =
-  "New Project, Load Sample and Clone are unavailable until loading from cloud storage ends.";
+/** The Dashboard's line under its greyed-out buttons (v0.93.0: approved line #7). */
+export const CLOUD_CREATE_CONTROLS_NOTE = CREATE_WAITS_FOR_ACCOUNT;
 
 /** The New Project window's line, when the window was opened before the load began. */
 export const CLOUD_CREATE_WAIT_NOTE = "A new project can’t be created until loading from cloud storage ends.";
@@ -25,7 +32,7 @@ export const CLOUD_CREATE_WAIT_NOTE = "A new project can’t be created until lo
  * into, a new one or one already on the list (owner ruling, 2026-10-09): an import into a project
  * already on the list was not sent to the cloud then either, and the load could undo it (found in review).
  */
-export const CLOUD_IMPORT_WAIT_NOTE = "Activities can’t be imported until loading from cloud storage ends.";
+export const CLOUD_IMPORT_WAIT_NOTE = ACTIVITY_IMPORT_WAITS_FOR_ACCOUNT;
 
 /**
  * Import Projects' line — under Settings' greyed-out Choose File, and under the Dashboard toolbar's greyed-out
@@ -34,7 +41,7 @@ export const CLOUD_IMPORT_WAIT_NOTE = "Activities can’t be imported until load
  * said the projects were still loading — false once they were on screen and only the settings were still on their
  * way — and promised that the button would come back (owner ruling, 2026-10-10).
  */
-export const CLOUD_PROJECT_IMPORT_WAIT_NOTE = "Projects can’t be imported until loading from cloud storage ends.";
+export const CLOUD_PROJECT_IMPORT_WAIT_NOTE = PROJECT_IMPORT_WAITS_FOR_ACCOUNT;
 
 /**
  * The second line when a file is refused AS IT IS PICKED, under the note's own words — a file can reach Import

@@ -57,6 +57,11 @@ export const captureRows = {
   },
 };
 
+/** The confirmed rows this page holds now for `uid`'s running session (the move's re-run of the phase reads them). */
+export function currentRows(uid: string): AccountRow[] {
+  return [...(sessionOf(uid)?.values() ?? [])];
+}
+
 /** Row 7: keeps `uid`'s current rows as its `captured`, when this page holds `uid`'s session. */
 export function captureFor(uid: string): void {
   const map = sessionOf(uid);

@@ -10,11 +10,6 @@ import { ThemeToggleButton } from "./ThemeToggleButton";
 /** Scheduler's icon. There is one file for both themes; the frame shows the light or the dark copy by its class. */
 const FAVICON = "/spert-favicon-scheduler.png";
 
-interface AppHeaderProps {
-  /** Opens the Storage & Sign In window. The account chip calls it in every state. */
-  onOpenAuthModal: () => void;
-}
-
 /**
  * The frame's brand row (FRAME26, contract §3, v0.88.0): a 56 px band on the page ground, in the shared 1600 px
  * column. It never sticks; on a project's page the navigation row below it does (X3).
@@ -34,7 +29,7 @@ interface AppHeaderProps {
  * ⚠️ The space before "Scheduler" is a text node of the title, OUTSIDE the gradient spans: inside a span, jsdom's
  * accessible-name computation trims it (WI-175). For the same contrast reason as HDR26's, the brand has no hover fade.
  */
-export function AppHeader({ onOpenAuthModal }: AppHeaderProps) {
+export function AppHeader() {
   return (
     <header className="sf-bar [overflow-anchor:none]">
       <div className="sf-col sf-bar-row">
@@ -48,7 +43,7 @@ export function AppHeader({ onOpenAuthModal }: AppHeaderProps) {
         <p className="sf-tagline" data-sf="tagline">{APP_TAGLINE}</p>
         <div className="sf-utils" data-sf="utils">
           <ThemeToggleButton />
-          <AuthButton onOpenModal={onOpenAuthModal} />
+          <AuthButton />
         </div>
       </div>
     </header>
