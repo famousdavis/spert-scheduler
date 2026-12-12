@@ -207,7 +207,7 @@ function UploadBody(props: Readonly<{
 export function UploadDialog(p: Readonly<UploadDialogProps>) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   // "Keep a copy"'s state as the open body last set it: Escape and the backdrop on the result screen close it as its
-  // Close does. Before a move they are "Not now"; while it runs, nothing.
+  // Close does. Before a move they are "Not now"; while it runs, nothing (the dialog is controlled: it stays open).
   const keepRef = useRef(false);
   const dismiss = () => {
     if (p.moving) return;
@@ -232,12 +232,6 @@ export function UploadDialog(p: Readonly<UploadDialogProps>) {
             if (!to) return;
             e.preventDefault();
             to.focus();
-          }}
-          onEscapeKeyDown={(e) => {
-            if (p.moving) e.preventDefault();
-          }}
-          onInteractOutside={(e) => {
-            if (p.moving) e.preventDefault();
           }}
         >
           <UploadBody p={p} titleRef={titleRef} keepRef={keepRef} />

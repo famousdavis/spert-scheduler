@@ -17,8 +17,13 @@ import type { UploadResultRow } from "./types";
  *   F-UD2  `UploadDialog.tsx` `Choose`: `moveButton(ticked.size, …)` → `moveButton(p.candidates.length, …)` →
  *          "the button counts the ticked rows" red.
  *   F-UD3  `UploadDialog.tsx` `rowText`: drop the `sharedAlso` line → "labels per row kind" red.
- *   F-UD4  `UploadDialog.tsx` `onEscapeKeyDown`: drop `if (p.moving) e.preventDefault();` → "Moving…: it cannot be
- *          closed" red.
+ *   F-UD4  `UploadDialog.tsx` `dismiss`: drop `if (p.moving) return;` → "Moving…: it cannot be closed" red.
+ *   F-UR1  `UploadResult.tsx`: `{s.movedLocal > 0 && (` → `{s.moved > 0 && (` → "Keep a copy only when at least one MOVED
+ *          row is local" red.
+ *   F-UR2  `UploadResult.tsx`: `const mixed = s.movedHeld > 0;` → `const mixed = true;` → "a move of local rows" red
+ *          (#15 shown outside a mixed move).
+ *   F-UR3  `UploadResult.tsx`: the settings line's `s.moved > 0` → `s.movedLocal > 0` → "#1 after every move … from a
+ *          held row alone" red.
  */
 
 const EMAIL = "pat@example.com";
