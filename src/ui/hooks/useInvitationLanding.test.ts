@@ -127,44 +127,14 @@ describe("useInvitationLanding", () => {
     });
   });
 
-  describe("auto-switch to cloud on arrival", () => {
-    it("switches when Firebase is available and there are no local projects", async () => {
+  // v0.93.0 (ACCT26; contract §10, design 1d §3.8, L-09): Effect 2, the empty-browser auto-switch to cloud storage,
+  // is deleted with the storage mode. Falsifier: put back a `switchMode("cloud")` in an effect on `pre_auth` → this
+  // case goes red.
+  describe("no auto-switch on arrival (v0.93.0)", () => {
+    it("arriving with an invite token switches nothing, signed out with an empty browser", async () => {
       const { hook } = await loadWithUrl("?invite=tok-123");
-      renderHook(() => hook());
-      expect(switchMode).toHaveBeenCalledWith("cloud");
-    });
-
-    it("does NOT switch when the user is already signed in (SD-6: auto-switch is for signed-out users)", async () => {
-      // A crafted ?invite= link on an empty-list page must not silently flip a
-      // signed-in user to cloud and skip the migration confirmation.
-      setAuth({ uid: "u1" }, true);
-      const { hook } = await loadWithUrl("?invite=tok-123");
-      renderHook(() => hook());
-      expect(switchMode).not.toHaveBeenCalled();
-    });
-
-    it("does NOT switch when local projects exist", async () => {
-      // Lesson 28 — never wipe local data on invite-link arrival. The user gets a
-      // Settings hint instead, and this is the guard that makes that true.
-      const { hook, store } = await loadWithUrl("?invite=tok-123");
-      store.setState({ projects: [{ id: "p1", name: "P1", scenarios: [] }] as never });
-      // Premise: the store the HOOK will read really is the one just seeded.
-      expect(store.getState().projects).toHaveLength(1);
-
-      renderHook(() => hook());
-      expect(switchMode).not.toHaveBeenCalled();
-    });
-
-    it("does NOT switch when Firebase is unavailable", async () => {
-      setAuth(null, false);
-      const { hook } = await loadWithUrl("?invite=tok-123");
-      renderHook(() => hook());
-      expect(switchMode).not.toHaveBeenCalled();
-    });
-
-    it("does not switch at all without an invite token", async () => {
-      const { hook } = await loadWithUrl("");
-      renderHook(() => hook());
+      const { result } = renderHook(() => hook());
+      expect(result.current.state).toBe("pre_auth");
       expect(switchMode).not.toHaveBeenCalled();
     });
   });
@@ -451,7 +421,10 @@ describe("WI-3: the hook's outcomes", () => {
     expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBe("tok-123");
   });
 
-  it("R2: a sign-out during claiming goes idle and consumes the key", async () => {
+  // v0.93.0 (contract §10): the key is the session's. A sign-out by choice and a change of person clear it (the
+  // session layer, T6); every other kind keeps it, so this edge no longer consumes it. Falsifier: put back the
+  // `consumeInviteKey()` on the edge to `idle` → red.
+  it("R2: a sign-out during claiming goes idle and keeps the key (§10: kept by every kind but by choice and a change of person)", async () => {
     setAuth({ uid: "u1" });
     const { hook } = await loadWithUrl("?invite=tok-123");
     const { result, rerender } = renderHook(() => hook());
@@ -459,7 +432,7 @@ describe("WI-3: the hook's outcomes", () => {
     setAuth(null);
     rerender();
     expect(result.current.state).toBe("idle");
-    expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBeNull();
+    expect(sessionStorage.getItem(INVITE_SESSION_KEY)).toBe("tok-123");
   });
 
   it("dismiss from failed returns to idle", async () => {

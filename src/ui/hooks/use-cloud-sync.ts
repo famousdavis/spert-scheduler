@@ -28,6 +28,7 @@ import { INVITATIONS_ENABLED } from "@app/featureFlags";
 import type { Unsubscribe } from "firebase/firestore";
 import { isLeaving } from "@ui/hooks/leaving-projects";
 import { installAccountSettingsSink, installProjectOrderSink } from "@ui/account/sinks";
+import { registerSessionSync, releaseSessionSync } from "@ui/account/session/sync-handle";
 
 // Module-level driver handle. Written by useCloudSync when the driver is
 // created/destroyed; read by the sign-out cleanup registry so it can call
@@ -309,11 +310,26 @@ export function useCloudSync(): void {
       });
       driverRef.current = driver;
       currentDriver = driver;
+      let cancelled = false;
       installAccountSinks(driver, (e) => {
         console.error("Firestore write failed:", e);
         reportCloudSyncError();
       });
       initialLoadDoneRef.current = false;
+      // v0.93.0 (1d §3.7 rows 4–6): the session's steps flush this driver, hold from its registry, and stop this
+      // session's listeners and sends at row 6, before their in-memory reset (this teardown runs later, at the settle).
+      registerSessionSync({
+        driver,
+        stop: () => {
+          cancelled = true;
+          // The store's sends stop here too: a change landing after row 6 reaches no driver (never the next
+          // instance, under whoever is signed in by then).
+          if (driverRef.current === driver) driverRef.current = null;
+          if (currentDriver === driver) currentDriver = null;
+          uninstallAccountSinks();
+          cleanupListeners();
+        },
+      });
       // WI-112: the store's mirror of the ref above, which the UI CAN see — false and true at
       // exactly the ref's four sites, so the greyed-out create controls track this hook's own
       // gate (handleSyncEvent drops every change while the ref is false).
@@ -331,7 +347,6 @@ export function useCloudSync(): void {
       const loads: CloudLoads = { running: 1 };
       loadsRef.current = loads;
       const firstLoadEnded = cloudLoadEnd(loads);
-      let cancelled = false;
       // 2 s after the initial load settles, allow error toasts. Long enough
       // for write-forward migration saves to complete (or fail and be
       // logged-only); short enough that real connectivity errors during an
@@ -437,6 +452,7 @@ export function useCloudSync(): void {
 
       return () => {
         cancelled = true;
+        releaseSessionSync(driver);
         if (graceTimer) clearTimeout(graceTimer);
         errorToastsReadyRef.current = false;
         // v0.45.3: bump simulation generation BEFORE cancelling pending saves
