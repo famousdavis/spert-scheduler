@@ -1,0 +1,204 @@
+{
+  "meta": {
+    "fixture": "F6",
+    "release": "v0.92.3",
+    "sha": "7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:29:20.987Z",
+    "how": "A cloud session as U (as F4, no simulation), then Settings → Local → Keep local copy (`handleModeChange('local')` → `handleKeepLocalCopy`); then U's and V's copies edited in the grid and a New Project made (owner null), all with local storage.",
+    "uids": {
+      "U": "uid-ulla",
+      "V": "uid-viktor"
+    },
+    "expected": "1d §7.3 F6: \"`null` counted; `U` differs uncounted \\\"May already…\\\"; `V`, edited or not, offered \\\"From a project shared with you\\\", never removed\"",
+    "capture": {
+      "state": "F6",
+      "pages": [
+        "---- page F6:1 (v0.92.3) starts on an empty browser"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": "uid-ulla"
+    }
+  },
+  "localStorage": {
+    "spert:project-index:uid-ulla": "[\"508b820a-e4ae-4d36-945f-bdf81b0a7a8c\",\"de610180-fb01-4480-992c-8205028428c2\",\"3c45c2cf-1206-4c3b-87b5-734b3b4a3130\"]",
+    "spert:project:uid-ulla:3c45c2cf-1206-4c3b-87b5-734b3b4a3130": "{\"id\":\"3c45c2cf-1206-4c3b-87b5-734b3b4a3130\",\"name\":\"Ulla's local idea\",\"createdAt\":\"2026-12-12T16:29:20.475Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"335cf36f-4cf6-4d71-bb4b-4dfc6b7cd530\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"ae94c2bc-4924-41ee-977f-ac62f7b6f18e\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"c3302d5c-acf2-4201-be7e-c2e631479176\",\"name\":\"Draft the plan\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"f41475ff-ce62-421c-991b-3a99ecd1562a\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:uid-ulla:508b820a-e4ae-4d36-945f-bdf81b0a7a8c": "{\"id\":\"508b820a-e4ae-4d36-945f-bdf81b0a7a8c\",\"name\":\"Ulla's cloud plan\",\"createdAt\":\"2026-12-12T16:29:19.709Z\",\"schemaVersion\":27,\"owner\":\"uid-ulla\",\"scenarios\":[{\"id\":\"82cb16a5-2405-4f04-8deb-377072ac2cae\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"2466d5bb-842e-494a-aabe-54cb2a627b3c\",\"name\":\"Survey the site (after Keep)\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"07729739-4659-4ecb-86d2-f3a80bb2f30b\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"0ab2cab8-feee-412a-92f0-4fcedf781409\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"41e6de86-5566-4cc4-8a56-40937c528f4e\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:uid-ulla:de610180-fb01-4480-992c-8205028428c2": "{\"id\":\"de610180-fb01-4480-992c-8205028428c2\",\"name\":\"Viktor's roadmap\",\"createdAt\":\"2026-12-12T16:29:20.272Z\",\"schemaVersion\":27,\"owner\":\"uid-viktor\",\"scenarios\":[{\"id\":\"2ada32fc-0841-4b5b-8a11-711483c11538\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"18132bea-c9c7-487c-8c95-24318aee370d\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"62b88af9-a862-4b61-b4df-94628942bb95\",\"name\":\"Draft the plan (after Keep)\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":50000,\"rngSeed\":\"d3e12b2a-3e1b-45a8-8cb0-87f5ffbd6074\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true}}]}",
+    "spert:storage-mode": "local",
+    "spert:user-preferences:uid-ulla": "{\"defaultTrialCount\":10000,\"defaultDistributionType\":\"triangular\",\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultActivityTarget\":0.5,\"defaultProjectTarget\":0.95,\"dateFormat\":\"MM/DD/YYYY\",\"autoRunSimulation\":false,\"theme\":\"system\",\"storeFullSimulationData\":false,\"defaultHeuristicEnabled\":false,\"defaultHeuristicMinPercent\":75,\"defaultHeuristicMaxPercent\":200,\"defaultDependencyMode\":false,\"defaultParkinsonsLawEnabled\":true,\"ganttViewMode\":\"deterministic\",\"ganttShowToday\":true,\"ganttShowCriticalPath\":true,\"ganttShowProjectName\":false,\"ganttShowArrows\":true,\"workDays\":[1,2,3,4,5],\"suppressLocalStorageWarning\":false}",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [
+      {
+        "id": "508b820a-e4ae-4d36-945f-bdf81b0a7a8c",
+        "owner": "uid-ulla",
+        "members": {
+          "uid-ulla": "owner"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Ulla's cloud plan",
+          "createdAt": "2026-12-12T16:29:19.709Z",
+          "schemaVersion": 27,
+          "owner": "uid-ulla",
+          "scenarios": [
+            {
+              "id": "82cb16a5-2405-4f04-8deb-377072ac2cae",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "2466d5bb-842e-494a-aabe-54cb2a627b3c",
+                  "name": "Survey the site",
+                  "min": 1,
+                  "mostLikely": 2,
+                  "max": 4,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "07729739-4659-4ecb-86d2-f3a80bb2f30b",
+                  "name": "Order materials",
+                  "min": 2,
+                  "mostLikely": 3,
+                  "max": 6,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "0ab2cab8-feee-412a-92f0-4fcedf781409",
+                  "name": "Assemble",
+                  "min": 4,
+                  "mostLikely": 6,
+                  "max": 12,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 10000,
+                "rngSeed": "41e6de86-5566-4cc4-8a56-40937c528f4e",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              },
+              "bands": []
+            }
+          ],
+          "members": {
+            "uid-ulla": "owner"
+          },
+          "updatedAt": "2026-12-12T16:29:20.016Z"
+        }
+      },
+      {
+        "id": "de610180-fb01-4480-992c-8205028428c2",
+        "owner": "uid-viktor",
+        "members": {
+          "uid-viktor": "owner",
+          "uid-ulla": "editor"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Viktor's roadmap",
+          "createdAt": "2026-12-12T16:29:20.272Z",
+          "schemaVersion": 27,
+          "owner": "uid-viktor",
+          "scenarios": [
+            {
+              "id": "2ada32fc-0841-4b5b-8a11-711483c11538",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "18132bea-c9c7-487c-8c95-24318aee370d",
+                  "name": "Gather requirements",
+                  "min": 2,
+                  "mostLikely": 4,
+                  "max": 8,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "62b88af9-a862-4b61-b4df-94628942bb95",
+                  "name": "Draft the plan",
+                  "min": 3,
+                  "mostLikely": 5,
+                  "max": 9,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 50000,
+                "rngSeed": "d3e12b2a-3e1b-45a8-8cb0-87f5ffbd6074",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              }
+            }
+          ],
+          "members": {
+            "uid-viktor": "owner",
+            "uid-ulla": "editor"
+          },
+          "updatedAt": "2026-12-12T16:29:20.274Z"
+        }
+      }
+    ],
+    "settings": {
+      "defaultTrialCount": 10000,
+      "defaultDistributionType": "triangular",
+      "defaultConfidenceLevel": "mediumConfidence",
+      "defaultActivityTarget": 0.5,
+      "defaultProjectTarget": 0.95,
+      "dateFormat": "MM/DD/YYYY",
+      "autoRunSimulation": false,
+      "theme": "system",
+      "storeFullSimulationData": false,
+      "defaultHeuristicEnabled": false,
+      "defaultHeuristicMinPercent": 75,
+      "defaultHeuristicMaxPercent": 200,
+      "defaultDependencyMode": false,
+      "defaultParkinsonsLawEnabled": true,
+      "ganttViewMode": "deterministic",
+      "ganttShowToday": true,
+      "ganttShowCriticalPath": true,
+      "ganttShowProjectName": false,
+      "ganttShowArrows": true,
+      "workDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "suppressLocalStorageWarning": false
+    }
+  },
+  "firstReport": "uid-ulla",
+  "oldMode": "local"
+}

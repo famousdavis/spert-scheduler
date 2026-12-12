@@ -1,0 +1,176 @@
+{
+  "meta": {
+    "fixture": "F15",
+    "release": "v0.42.6",
+    "sha": "ff7c5da644ea59f38757dfb34fdd632146b43bc4",
+    "captured": "2026-12-12T16:31:01.886Z",
+    "how": "v0.42.6: signed in as U with local storage; Settings → Import of U's own export from another device (U's project, owner U; V's shared project, owner V): v0.42.6's `importProjects` kept the file's `owner`. The page died signed in (sign-out cleared the namespace in that era).",
+    "uids": {
+      "U": "uid-ulla",
+      "V": "uid-viktor"
+    },
+    "expected": "1d §7.3 F15: \"per R11\"",
+    "capture": {
+      "state": "F15",
+      "pages": [
+        "---- page F15:1 (v0.42.6) starts on an empty browser"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": "uid-ulla"
+    }
+  },
+  "localStorage": {
+    "spert:project-index:uid-ulla": "[\"0bbaa703-e574-4f78-b244-6f09924ef4f8\",\"5cc87f15-c2b2-4cc2-9e17-13c63713491c\"]",
+    "spert:project:uid-ulla:0bbaa703-e574-4f78-b244-6f09924ef4f8": "{\"id\":\"0bbaa703-e574-4f78-b244-6f09924ef4f8\",\"name\":\"Viktor's shared rollout\",\"createdAt\":\"2026-12-12T16:31:01.080Z\",\"schemaVersion\":20,\"owner\":\"uid-viktor\",\"scenarios\":[{\"id\":\"2917cae4-eb1d-4539-a7e9-96c87a3b2888\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"4f4855df-8c7b-4458-9456-1b545894ead2\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"bf331085-bd80-45ee-94af-e54547f6292a\",\"name\":\"Draft the plan\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":50000,\"rngSeed\":\"c0087261-565a-4518-9761-1f33b31fc5b6\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true}}]}",
+    "spert:project:uid-ulla:5cc87f15-c2b2-4cc2-9e17-13c63713491c": "{\"id\":\"5cc87f15-c2b2-4cc2-9e17-13c63713491c\",\"name\":\"Ulla's laptop plan\",\"createdAt\":\"2026-12-12T16:31:01.079Z\",\"schemaVersion\":20,\"owner\":\"uid-ulla\",\"scenarios\":[{\"id\":\"7d24c408-bce1-40c9-ae20-2f85a9c56b2e\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"7c69e55d-bbc1-47ee-b5f1-6f778b781b0b\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"5fad4df8-0e4f-4c95-8c22-33dda0c864c6\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"d01acfa8-e8be-4a2e-b003-d5d7663a2683\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":50000,\"rngSeed\":\"60cec8cf-7fd6-4a70-9021-fc6da24840e6\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true}}]}",
+    "spert_tos_accepted_version": "04-05-2026"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [
+      {
+        "id": "0bbaa703-e574-4f78-b244-6f09924ef4f8",
+        "owner": "uid-viktor",
+        "members": {
+          "uid-viktor": "owner",
+          "uid-ulla": "editor"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Viktor's shared rollout",
+          "createdAt": "2026-12-12T16:31:01.080Z",
+          "schemaVersion": 20,
+          "owner": "uid-viktor",
+          "scenarios": [
+            {
+              "id": "2917cae4-eb1d-4539-a7e9-96c87a3b2888",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "4f4855df-8c7b-4458-9456-1b545894ead2",
+                  "name": "Gather requirements",
+                  "min": 2,
+                  "mostLikely": 4,
+                  "max": 8,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "bf331085-bd80-45ee-94af-e54547f6292a",
+                  "name": "Draft the plan",
+                  "min": 3,
+                  "mostLikely": 5,
+                  "max": 9,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 50000,
+                "rngSeed": "c0087261-565a-4518-9761-1f33b31fc5b6",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              }
+            }
+          ],
+          "members": {
+            "uid-viktor": "owner",
+            "uid-ulla": "editor"
+          },
+          "updatedAt": {
+            "__fakeServerTimestamp": "2026-12-12T16:31:01.080Z"
+          }
+        }
+      },
+      {
+        "id": "5cc87f15-c2b2-4cc2-9e17-13c63713491c",
+        "owner": "uid-ulla",
+        "members": {
+          "uid-ulla": "owner"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Ulla's laptop plan",
+          "createdAt": "2026-12-12T16:31:01.079Z",
+          "schemaVersion": 20,
+          "owner": "uid-ulla",
+          "scenarios": [
+            {
+              "id": "7d24c408-bce1-40c9-ae20-2f85a9c56b2e",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "7c69e55d-bbc1-47ee-b5f1-6f778b781b0b",
+                  "name": "Survey the site",
+                  "min": 1,
+                  "mostLikely": 2,
+                  "max": 4,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "5fad4df8-0e4f-4c95-8c22-33dda0c864c6",
+                  "name": "Order materials",
+                  "min": 2,
+                  "mostLikely": 3,
+                  "max": 6,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "d01acfa8-e8be-4a2e-b003-d5d7663a2683",
+                  "name": "Assemble",
+                  "min": 4,
+                  "mostLikely": 6,
+                  "max": 12,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 50000,
+                "rngSeed": "60cec8cf-7fd6-4a70-9021-fc6da24840e6",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              }
+            }
+          ],
+          "members": {
+            "uid-ulla": "owner"
+          },
+          "updatedAt": {
+            "__fakeServerTimestamp": "2026-12-12T16:31:01.080Z"
+          }
+        }
+      }
+    ],
+    "settings": null
+  },
+  "firstReport": "uid-ulla",
+  "oldMode": "local"
+}

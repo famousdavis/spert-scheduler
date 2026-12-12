@@ -1,0 +1,142 @@
+{
+  "meta": {
+    "fixture": "F19",
+    "release": "v0.42.5 → v0.92.3",
+    "sha": "01bbfac8c37e9a55b9c61c8fbb1b838c514aea03 → 7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:31:28.058Z",
+    "how": "v0.42.5: signed in as U, Settings → Cloud; the first load mirrored V's shared project into the unscoped keys with `owner: V` (v0.42.0–v0.42.5); the page died signed in. Then a v0.92.3 load, session ended: `migrateLegacyKeysToLocal` moved it to `local`.",
+    "uids": {
+      "U": "uid-ulla",
+      "V": "uid-viktor"
+    },
+    "expected": "1d §7.3 F19: \"candidate, \\\"From a project shared with you\\\", uncounted (P2); Keep a copy offered; a ticked move makes a new project owned by U\"",
+    "capture": {
+      "state": "F19",
+      "pages": [
+        "---- page F19:1 (v0.42.5) starts on an empty browser",
+        "---- page LEGACY:2 (v0.92.3) loads state F19-p1"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": null
+    }
+  },
+  "localStorage": {
+    "spert:project-index:local": "[\"9d06c269-b965-4b00-8da0-545076d80f1e\"]",
+    "spert:project:local:9d06c269-b965-4b00-8da0-545076d80f1e": "{\"id\":\"9d06c269-b965-4b00-8da0-545076d80f1e\",\"name\":\"Viktor's quarterly plan\",\"createdAt\":\"2026-12-12T16:31:07.813Z\",\"schemaVersion\":20,\"owner\":\"uid-viktor\",\"scenarios\":[{\"id\":\"b6804c60-87a0-4246-ae82-10b7bb70f6f0\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"311b5800-4010-4421-87e7-4de327132845\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"391d4987-7299-4813-b991-17d331b2530c\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"a59e0dea-2f50-4f56-9475-130d99422176\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":50000,\"rngSeed\":\"546b3c79-e9c1-4769-9bdd-4fb672112e2d\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true}}]}",
+    "spert:storage-mode": "cloud",
+    "spert:user-preferences:local": "{\"defaultTrialCount\":10000,\"defaultDistributionType\":\"triangular\",\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultActivityTarget\":0.5,\"defaultProjectTarget\":0.95,\"dateFormat\":\"MM/DD/YYYY\",\"autoRunSimulation\":false,\"theme\":\"system\",\"storeFullSimulationData\":false,\"defaultHeuristicEnabled\":false,\"defaultHeuristicMinPercent\":75,\"defaultHeuristicMaxPercent\":200,\"defaultDependencyMode\":false,\"defaultParkinsonsLawEnabled\":true,\"ganttViewMode\":\"deterministic\",\"ganttShowToday\":true,\"ganttShowCriticalPath\":true,\"ganttShowProjectName\":false,\"ganttShowArrows\":true,\"workDays\":[1,2,3,4,5],\"suppressLocalStorageWarning\":false}",
+    "spert_tos_accepted_version": "04-05-2026"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [
+      {
+        "id": "9d06c269-b965-4b00-8da0-545076d80f1e",
+        "owner": "uid-viktor",
+        "members": {
+          "uid-viktor": "owner",
+          "uid-ulla": "editor"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Viktor's quarterly plan",
+          "createdAt": "2026-12-12T16:31:07.813Z",
+          "schemaVersion": 20,
+          "owner": "uid-viktor",
+          "scenarios": [
+            {
+              "id": "b6804c60-87a0-4246-ae82-10b7bb70f6f0",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "311b5800-4010-4421-87e7-4de327132845",
+                  "name": "Survey the site",
+                  "min": 1,
+                  "mostLikely": 2,
+                  "max": 4,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "391d4987-7299-4813-b991-17d331b2530c",
+                  "name": "Order materials",
+                  "min": 2,
+                  "mostLikely": 3,
+                  "max": 6,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "a59e0dea-2f50-4f56-9475-130d99422176",
+                  "name": "Assemble",
+                  "min": 4,
+                  "mostLikely": 6,
+                  "max": 12,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 50000,
+                "rngSeed": "546b3c79-e9c1-4769-9bdd-4fb672112e2d",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              }
+            }
+          ],
+          "members": {
+            "uid-viktor": "owner",
+            "uid-ulla": "editor"
+          },
+          "updatedAt": {
+            "__fakeServerTimestamp": "2026-12-12T16:31:07.814Z"
+          }
+        }
+      }
+    ],
+    "settings": {
+      "defaultTrialCount": 10000,
+      "defaultDistributionType": "triangular",
+      "defaultConfidenceLevel": "mediumConfidence",
+      "defaultActivityTarget": 0.5,
+      "defaultProjectTarget": 0.95,
+      "dateFormat": "MM/DD/YYYY",
+      "autoRunSimulation": false,
+      "theme": "system",
+      "storeFullSimulationData": false,
+      "defaultHeuristicEnabled": false,
+      "defaultHeuristicMinPercent": 75,
+      "defaultHeuristicMaxPercent": 200,
+      "defaultDependencyMode": false,
+      "defaultParkinsonsLawEnabled": true,
+      "ganttViewMode": "deterministic",
+      "ganttShowToday": true,
+      "ganttShowCriticalPath": true,
+      "ganttShowProjectName": false,
+      "ganttShowArrows": true,
+      "workDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "suppressLocalStorageWarning": false
+    }
+  },
+  "firstReport": null,
+  "oldMode": "cloud"
+}

@@ -1,0 +1,271 @@
+{
+  "meta": {
+    "fixture": "F18",
+    "release": "v0.92.3",
+    "sha": "7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:29:58.071Z",
+    "how": "Page 1: a cloud session as U (two own projects, V's shared project), Keep local copy, a New Project (owner null), an edit of U's first project's copy; dead signed in. Page 2: a later invitation-link load restoring U: `useInvitationLanding` switched to cloud before the session was known (R4 b/c); the first load never answers.",
+    "uids": {
+      "U": "uid-ulla",
+      "V": "uid-viktor"
+    },
+    "expected": "1e §7.3 F18 with 1f §2: \"live; `owner`-null no row rescued, counted; `U` with a counterpart, equal or differing, gone at the end step; `V` and `:U` gone at the end step\"; 1f: \"its `owner`-null work with a differing counterpart is rescued too\"",
+    "capture": {
+      "state": "F18",
+      "pages": [
+        "---- page F18:1 (v0.92.3) starts on an empty browser",
+        "---- page F18:2 (v0.92.3) loads state F18-p1"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": "uid-ulla"
+    }
+  },
+  "localStorage": {
+    "spert:project-index:uid-ulla": "[\"95af8179-baed-483a-89e0-ec69768869c7\",\"c2034f6b-2c76-4d32-81c7-15623c28e648\",\"352e661f-4d59-4731-b3eb-99b08f17e1fb\",\"576ef495-d556-4e39-a950-90b1ee8f8564\"]",
+    "spert:project:uid-ulla:352e661f-4d59-4731-b3eb-99b08f17e1fb": "{\"id\":\"352e661f-4d59-4731-b3eb-99b08f17e1fb\",\"name\":\"Ulla's second cloud plan\",\"createdAt\":\"2026-12-12T16:29:52.035Z\",\"schemaVersion\":27,\"owner\":\"uid-ulla\",\"scenarios\":[{\"id\":\"f87b52d8-0b65-464c-975b-6aeb88ca7ed2\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"bf6cd01d-cecb-4f42-9e60-bb839d5489ad\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"46e04dc9-948e-4fe7-b1d3-0706b7618b2c\",\"name\":\"Draft the plan\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"f77c65eb-30ae-4f6f-ba2f-ca0248afa1a8\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:uid-ulla:576ef495-d556-4e39-a950-90b1ee8f8564": "{\"id\":\"576ef495-d556-4e39-a950-90b1ee8f8564\",\"name\":\"Ulla's local idea\",\"createdAt\":\"2026-12-12T16:29:52.658Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"6ea184d2-1822-4f66-818d-e538b96afd83\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"5cb7caf6-a0c1-4df9-8838-53cdce1e18bf\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"86bcaf17-9913-4b54-a1d4-0aa3d57cae06\",\"name\":\"Draft the plan\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"46b44c30-6a81-4896-bd4a-c3830a61c918\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:uid-ulla:95af8179-baed-483a-89e0-ec69768869c7": "{\"id\":\"95af8179-baed-483a-89e0-ec69768869c7\",\"name\":\"Ulla's cloud plan\",\"createdAt\":\"2026-12-12T16:29:51.398Z\",\"schemaVersion\":27,\"owner\":\"uid-ulla\",\"scenarios\":[{\"id\":\"7ad944f4-1638-486b-b927-2da301c5db6d\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"b78c4866-479f-4f29-a34a-16209811f5e7\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"5ab97443-5e39-4e72-8e93-b7866cdd74c5\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"5feadff3-66da-4cb1-8c07-8da8b79f7acd\",\"name\":\"Assemble (edited after Keep)\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"20931d55-8dbd-4188-9e16-2f497cc5e108\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:uid-ulla:c2034f6b-2c76-4d32-81c7-15623c28e648": "{\"id\":\"c2034f6b-2c76-4d32-81c7-15623c28e648\",\"name\":\"Viktor's roadmap\",\"createdAt\":\"2026-12-12T16:29:51.945Z\",\"schemaVersion\":27,\"owner\":\"uid-viktor\",\"scenarios\":[{\"id\":\"140d6c0a-6f02-4ca0-aabe-94b8242cc08f\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"fa8f6177-ecb8-4a89-a69b-8dff597b4237\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"11119cd8-cd62-47a3-9942-390562e52e68\",\"name\":\"Draft the plan\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":50000,\"rngSeed\":\"99d25bab-17ce-4b92-ba28-cbe54d92039e\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true}}]}",
+    "spert:storage-mode": "cloud",
+    "spert:user-preferences:uid-ulla": "{\"defaultTrialCount\":10000,\"defaultDistributionType\":\"triangular\",\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultActivityTarget\":0.5,\"defaultProjectTarget\":0.95,\"dateFormat\":\"MM/DD/YYYY\",\"autoRunSimulation\":false,\"theme\":\"system\",\"storeFullSimulationData\":false,\"defaultHeuristicEnabled\":false,\"defaultHeuristicMinPercent\":75,\"defaultHeuristicMaxPercent\":200,\"defaultDependencyMode\":false,\"defaultParkinsonsLawEnabled\":true,\"ganttViewMode\":\"deterministic\",\"ganttShowToday\":true,\"ganttShowCriticalPath\":true,\"ganttShowProjectName\":false,\"ganttShowArrows\":true,\"workDays\":[1,2,3,4,5],\"suppressLocalStorageWarning\":false}",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {
+    "spert:scheduler:invite-token": "tok-f18-synthetic"
+  },
+  "account": {
+    "rows": [
+      {
+        "id": "352e661f-4d59-4731-b3eb-99b08f17e1fb",
+        "owner": "uid-ulla",
+        "members": {
+          "uid-ulla": "owner"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Ulla's second cloud plan",
+          "createdAt": "2026-12-12T16:29:52.035Z",
+          "schemaVersion": 27,
+          "owner": "uid-ulla",
+          "scenarios": [
+            {
+              "id": "f87b52d8-0b65-464c-975b-6aeb88ca7ed2",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "bf6cd01d-cecb-4f42-9e60-bb839d5489ad",
+                  "name": "Gather requirements",
+                  "min": 2,
+                  "mostLikely": 4,
+                  "max": 8,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "46e04dc9-948e-4fe7-b1d3-0706b7618b2c",
+                  "name": "Draft the plan",
+                  "min": 3,
+                  "mostLikely": 5,
+                  "max": 9,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 10000,
+                "rngSeed": "f77c65eb-30ae-4f6f-ba2f-ca0248afa1a8",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              },
+              "bands": []
+            }
+          ],
+          "members": {
+            "uid-ulla": "owner"
+          },
+          "updatedAt": "2026-12-12T16:29:52.321Z"
+        }
+      },
+      {
+        "id": "95af8179-baed-483a-89e0-ec69768869c7",
+        "owner": "uid-ulla",
+        "members": {
+          "uid-ulla": "owner"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Ulla's cloud plan",
+          "createdAt": "2026-12-12T16:29:51.398Z",
+          "schemaVersion": 27,
+          "owner": "uid-ulla",
+          "scenarios": [
+            {
+              "id": "7ad944f4-1638-486b-b927-2da301c5db6d",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "b78c4866-479f-4f29-a34a-16209811f5e7",
+                  "name": "Survey the site",
+                  "min": 1,
+                  "mostLikely": 2,
+                  "max": 4,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "5ab97443-5e39-4e72-8e93-b7866cdd74c5",
+                  "name": "Order materials",
+                  "min": 2,
+                  "mostLikely": 3,
+                  "max": 6,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "5feadff3-66da-4cb1-8c07-8da8b79f7acd",
+                  "name": "Assemble",
+                  "min": 4,
+                  "mostLikely": 6,
+                  "max": 12,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 10000,
+                "rngSeed": "20931d55-8dbd-4188-9e16-2f497cc5e108",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              },
+              "bands": []
+            }
+          ],
+          "members": {
+            "uid-ulla": "owner"
+          },
+          "updatedAt": "2026-12-12T16:29:51.705Z"
+        }
+      },
+      {
+        "id": "c2034f6b-2c76-4d32-81c7-15623c28e648",
+        "owner": "uid-viktor",
+        "members": {
+          "uid-viktor": "owner",
+          "uid-ulla": "editor"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Viktor's roadmap",
+          "createdAt": "2026-12-12T16:29:51.945Z",
+          "schemaVersion": 27,
+          "owner": "uid-viktor",
+          "scenarios": [
+            {
+              "id": "140d6c0a-6f02-4ca0-aabe-94b8242cc08f",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "fa8f6177-ecb8-4a89-a69b-8dff597b4237",
+                  "name": "Gather requirements",
+                  "min": 2,
+                  "mostLikely": 4,
+                  "max": 8,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "11119cd8-cd62-47a3-9942-390562e52e68",
+                  "name": "Draft the plan",
+                  "min": 3,
+                  "mostLikely": 5,
+                  "max": 9,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 50000,
+                "rngSeed": "99d25bab-17ce-4b92-ba28-cbe54d92039e",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              }
+            }
+          ],
+          "members": {
+            "uid-viktor": "owner",
+            "uid-ulla": "editor"
+          },
+          "updatedAt": "2026-12-12T16:29:51.945Z"
+        }
+      }
+    ],
+    "settings": {
+      "defaultTrialCount": 10000,
+      "defaultDistributionType": "triangular",
+      "defaultConfidenceLevel": "mediumConfidence",
+      "defaultActivityTarget": 0.5,
+      "defaultProjectTarget": 0.95,
+      "dateFormat": "MM/DD/YYYY",
+      "autoRunSimulation": false,
+      "theme": "system",
+      "storeFullSimulationData": false,
+      "defaultHeuristicEnabled": false,
+      "defaultHeuristicMinPercent": 75,
+      "defaultHeuristicMaxPercent": 200,
+      "defaultDependencyMode": false,
+      "defaultParkinsonsLawEnabled": true,
+      "ganttViewMode": "deterministic",
+      "ganttShowToday": true,
+      "ganttShowCriticalPath": true,
+      "ganttShowProjectName": false,
+      "ganttShowArrows": true,
+      "workDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "suppressLocalStorageWarning": false
+    }
+  },
+  "firstReport": "uid-ulla",
+  "oldMode": "cloud"
+}

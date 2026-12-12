@@ -1,0 +1,32 @@
+{
+  "meta": {
+    "fixture": "F12",
+    "release": "v0.92.3",
+    "sha": "7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:30:03.336Z",
+    "how": "Signed in as U through the Terms window (accept writes `spert_tos_accepted_version` and `spert_tos_write_pending`); AuthProvider's Branch A could not read `users/U` (unavailable), so the pending flag stays (`writeTosAcceptance`'s catch).",
+    "uids": {
+      "U": "uid-ulla"
+    },
+    "expected": "1d §7.3 F12: \"`'*'`, verify once\"",
+    "capture": {
+      "state": "F12",
+      "pages": [
+        "---- page F12:1 (v0.92.3) starts on an empty browser"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": "uid-ulla"
+    }
+  },
+  "localStorage": {
+    "spert_tos_accepted_version": "10-26-2026",
+    "spert_tos_write_pending": "true"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [],
+    "settings": null
+  },
+  "firstReport": "uid-ulla",
+  "oldMode": "local"
+}

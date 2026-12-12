@@ -1,0 +1,110 @@
+{
+  "meta": {
+    "fixture": "F16",
+    "release": "v0.92.3",
+    "sha": "7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:30:09.348Z",
+    "how": "Signed in as U with local storage; V's export of shared project P (`serializeExport` of V's list) imported through `useImportState` (Add, same id, owner stamped null).",
+    "uids": {
+      "U": "uid-ulla",
+      "V": "uid-viktor"
+    },
+    "expected": "1d §7.3 F16: \"held, \\\"From a project shared with you\\\", uncounted, not removed; after V revokes: still held and offered\"",
+    "capture": {
+      "state": "F16",
+      "pages": [
+        "---- page F16:1 (v0.92.3) starts on an empty browser"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": "uid-ulla"
+    }
+  },
+  "localStorage": {
+    "spert-scheduler:active-scenarios:uid-ulla": "{}",
+    "spert:project-index:uid-ulla": "[\"ea7af8c6-11c3-47be-9226-fead1a8eb1b2\"]",
+    "spert:project:uid-ulla:ea7af8c6-11c3-47be-9226-fead1a8eb1b2": "{\"id\":\"ea7af8c6-11c3-47be-9226-fead1a8eb1b2\",\"name\":\"Viktor's shared launch plan\",\"createdAt\":\"2026-12-12T16:30:09.110Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"62d1cc0d-cb27-4e27-8192-068d4cd9e0dd\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"b167c1f5-108c-4643-becf-530856eddda7\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"63ba651e-743b-4dd3-a4a2-7426b6cc7e9e\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"fb7ee683-107f-431b-aa1f-da791a45919e\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":50000,\"rngSeed\":\"14a2f7c0-ed6b-413f-b45d-b022c497ea61\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true}}]}",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [
+      {
+        "id": "ea7af8c6-11c3-47be-9226-fead1a8eb1b2",
+        "owner": "uid-viktor",
+        "members": {
+          "uid-viktor": "owner",
+          "uid-ulla": "editor"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Viktor's shared launch plan",
+          "createdAt": "2026-12-12T16:30:09.110Z",
+          "schemaVersion": 27,
+          "owner": "uid-viktor",
+          "scenarios": [
+            {
+              "id": "62d1cc0d-cb27-4e27-8192-068d4cd9e0dd",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "b167c1f5-108c-4643-becf-530856eddda7",
+                  "name": "Survey the site",
+                  "min": 1,
+                  "mostLikely": 2,
+                  "max": 4,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "63ba651e-743b-4dd3-a4a2-7426b6cc7e9e",
+                  "name": "Order materials",
+                  "min": 2,
+                  "mostLikely": 3,
+                  "max": 6,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "fb7ee683-107f-431b-aa1f-da791a45919e",
+                  "name": "Assemble",
+                  "min": 4,
+                  "mostLikely": 6,
+                  "max": 12,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 50000,
+                "rngSeed": "14a2f7c0-ed6b-413f-b45d-b022c497ea61",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              }
+            }
+          ],
+          "members": {
+            "uid-viktor": "owner",
+            "uid-ulla": "editor"
+          },
+          "updatedAt": "2026-12-12T16:30:09.110Z"
+        }
+      }
+    ],
+    "settings": null
+  },
+  "firstReport": "uid-ulla",
+  "oldMode": "local"
+}

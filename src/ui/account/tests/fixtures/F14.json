@@ -1,0 +1,139 @@
+{
+  "meta": {
+    "fixture": "F14",
+    "release": "v0.92.2 → v0.92.3",
+    "sha": "c7c15b7ea431a117f139ba81e3e34c613102c983 → 7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:30:42.304Z",
+    "how": "v0.92.2: signed in as U with local storage, a New Project (owner null), Settings → Cloud: `migrateLocalToCloud` uploaded it under a NEW id (the read of the missing document refused); the page died before the first answer (v0.92.2's sweep would have removed the original). Then a v0.92.3 load restoring U: its first answer unindexes the original and keeps it.",
+    "uids": {
+      "U": "uid-ulla"
+    },
+    "expected": "1d §7.3 F14: \"rung (c): removed if unchanged; uncounted if edited\" (this fixture: unchanged)",
+    "capture": {
+      "state": "F14",
+      "pages": [
+        "---- page F14:1 (v0.92.2) starts on an empty browser",
+        "---- page F14:2 (v0.92.3) loads state F14-p1"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": "uid-ulla"
+    }
+  },
+  "localStorage": {
+    "spert:project-index:uid-ulla": "[\"4ae51b30-f199-4866-9980-e6b5655d26ac\"]",
+    "spert:project:uid-ulla:4ae51b30-f199-4866-9980-e6b5655d26ac": "{\"id\":\"4ae51b30-f199-4866-9980-e6b5655d26ac\",\"name\":\"Ulla's house move\",\"createdAt\":\"2026-12-12T16:30:33.072Z\",\"schemaVersion\":27,\"owner\":\"uid-ulla\",\"scenarios\":[{\"id\":\"e1ce67c9-de44-4702-bf6b-e2895cff1519\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"271ab3d9-9dc7-4984-a85a-1b96ca1d8229\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"18c80f78-5169-4a2a-bd69-30cb7ef51532\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"7b33249f-2a55-4241-9252-640e811e91e6\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"fcedd742-bb5d-4830-8f50-5cd2612046be\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:uid-ulla:95b2788e-b351-48fd-a58a-9d9a064e1a81": "{\"id\":\"95b2788e-b351-48fd-a58a-9d9a064e1a81\",\"name\":\"Ulla's house move\",\"createdAt\":\"2026-12-12T16:30:33.072Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"e1ce67c9-de44-4702-bf6b-e2895cff1519\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"271ab3d9-9dc7-4984-a85a-1b96ca1d8229\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"18c80f78-5169-4a2a-bd69-30cb7ef51532\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"7b33249f-2a55-4241-9252-640e811e91e6\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"fcedd742-bb5d-4830-8f50-5cd2612046be\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:storage-mode": "cloud",
+    "spert:user-preferences:uid-ulla": "{\"defaultTrialCount\":10000,\"defaultDistributionType\":\"triangular\",\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultActivityTarget\":0.5,\"defaultProjectTarget\":0.95,\"dateFormat\":\"MM/DD/YYYY\",\"autoRunSimulation\":false,\"theme\":\"system\",\"storeFullSimulationData\":false,\"defaultHeuristicEnabled\":false,\"defaultHeuristicMinPercent\":75,\"defaultHeuristicMaxPercent\":200,\"defaultDependencyMode\":false,\"defaultParkinsonsLawEnabled\":true,\"ganttViewMode\":\"deterministic\",\"ganttShowToday\":true,\"ganttShowCriticalPath\":true,\"ganttShowProjectName\":false,\"ganttShowArrows\":true,\"workDays\":[1,2,3,4,5],\"suppressLocalStorageWarning\":false}",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [
+      {
+        "id": "4ae51b30-f199-4866-9980-e6b5655d26ac",
+        "owner": "uid-ulla",
+        "members": {
+          "uid-ulla": "owner"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Ulla's house move",
+          "createdAt": "2026-12-12T16:30:33.072Z",
+          "schemaVersion": 27,
+          "owner": "uid-ulla",
+          "scenarios": [
+            {
+              "id": "e1ce67c9-de44-4702-bf6b-e2895cff1519",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "271ab3d9-9dc7-4984-a85a-1b96ca1d8229",
+                  "name": "Survey the site",
+                  "min": 1,
+                  "mostLikely": 2,
+                  "max": 4,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "18c80f78-5169-4a2a-bd69-30cb7ef51532",
+                  "name": "Order materials",
+                  "min": 2,
+                  "mostLikely": 3,
+                  "max": 6,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "7b33249f-2a55-4241-9252-640e811e91e6",
+                  "name": "Assemble",
+                  "min": 4,
+                  "mostLikely": 6,
+                  "max": 12,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 10000,
+                "rngSeed": "fcedd742-bb5d-4830-8f50-5cd2612046be",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              },
+              "bands": []
+            }
+          ],
+          "members": {
+            "uid-ulla": "owner"
+          },
+          "updatedAt": "2026-12-12T16:30:33.582Z"
+        }
+      }
+    ],
+    "settings": {
+      "defaultTrialCount": 10000,
+      "defaultDistributionType": "triangular",
+      "defaultConfidenceLevel": "mediumConfidence",
+      "defaultActivityTarget": 0.5,
+      "defaultProjectTarget": 0.95,
+      "dateFormat": "MM/DD/YYYY",
+      "autoRunSimulation": false,
+      "theme": "system",
+      "storeFullSimulationData": false,
+      "defaultHeuristicEnabled": false,
+      "defaultHeuristicMinPercent": 75,
+      "defaultHeuristicMaxPercent": 200,
+      "defaultDependencyMode": false,
+      "defaultParkinsonsLawEnabled": true,
+      "ganttViewMode": "deterministic",
+      "ganttShowToday": true,
+      "ganttShowCriticalPath": true,
+      "ganttShowProjectName": false,
+      "ganttShowArrows": true,
+      "workDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "suppressLocalStorageWarning": false
+    }
+  },
+  "firstReport": "uid-ulla",
+  "oldMode": "cloud"
+}

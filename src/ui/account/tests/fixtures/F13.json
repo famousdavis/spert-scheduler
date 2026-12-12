@@ -1,0 +1,87 @@
+{
+  "meta": {
+    "fixture": "F13",
+    "release": "v0.92.3",
+    "sha": "7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:29:45.936Z",
+    "how": "The same page 1 as F10; U's account holds a project made on another device; the later invitation-link load restores U (switched to cloud), the first answer's `replaceIndex` keeps the owner-null keys (v0.92.3's `isCloudCopy`), then Sign out in cloud mode: `clearAll` removes the cloud copy and the index, keeps the owner-null keys.",
+    "uids": {
+      "U": "uid-ulla"
+    },
+    "expected": "1d §7.3 F13: \"prefix scan; held; counted\"",
+    "capture": {
+      "state": "F13",
+      "pages": [
+        "---- page F10:1 (v0.92.3) starts on an empty browser",
+        "---- page F13:2 (v0.92.3) loads state F10-p1"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": null
+    }
+  },
+  "localStorage": {
+    "spert:project:uid-ulla:241e795f-5a39-4915-abf6-a86672dbb21d": "{\"id\":\"241e795f-5a39-4915-abf6-a86672dbb21d\",\"name\":\"Ulla's office move\",\"createdAt\":\"2026-12-12T16:29:30.280Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"19051af5-6a10-4bb4-9431-ac9b2196a3c3\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"ad2ce6d0-77c3-4971-8237-28175c01dfcf\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"14701c5c-30b5-4650-bd48-7e828a506755\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"e11e1e70-5c59-4497-b901-31d2d801b189\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"248c6f03-fe45-4748-84e9-d44996f99cdb\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:uid-ulla:d853478d-569a-43bc-b996-9dc145f69ad6": "{\"id\":\"d853478d-569a-43bc-b996-9dc145f69ad6\",\"name\":\"Ulla's budget review\",\"createdAt\":\"2026-12-12T16:29:30.779Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"59dd8143-0961-4262-a73b-bcbd63d9fe62\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"0488b333-e9e2-4a83-ade4-7ea36ec78b9f\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"a4247c06-a17d-4908-9ea1-2188c4a09318\",\"name\":\"Draft the plan\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"e8f50d89-d7e5-4b21-ad9b-75ef16138083\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:storage-mode": "cloud"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [
+      {
+        "id": "b1a3e1c6-b882-4159-a5d7-2b2ab488eb86",
+        "owner": "uid-ulla",
+        "members": {
+          "uid-ulla": "owner"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Ulla's project from her laptop",
+          "createdAt": "2026-12-12T16:29:43.211Z",
+          "schemaVersion": 27,
+          "owner": "uid-ulla",
+          "scenarios": [
+            {
+              "id": "5bb7ac25-bfdf-4ce6-b536-004015de0fdd",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "94a761c8-f239-4352-aa00-dd1a7d768356",
+                  "name": "Kick-off",
+                  "min": 1,
+                  "mostLikely": 2,
+                  "max": 3,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 50000,
+                "rngSeed": "da5c8333-da2b-4eff-bb23-cdd48b9901fc",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              }
+            }
+          ],
+          "members": {
+            "uid-ulla": "owner"
+          },
+          "updatedAt": "2026-12-12T16:29:43.211Z"
+        }
+      }
+    ],
+    "settings": null
+  },
+  "firstReport": null,
+  "oldMode": "cloud"
+}
