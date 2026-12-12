@@ -73,7 +73,10 @@ describe("dialog stacking", () => {
     // ⚠️ It ratchets in BOTH directions on purpose. Legitimately deleting a dialog turns this
     // red; that is the point — lower the number in the SAME commit as the deletion, exactly
     // as `expectProblems` is handled. Never widen it back to a floor to make it quiet.
-    expect(layers.length).toBeGreaterThanOrEqual(30);
+    // v0.93.0 (ACCT26 WP4c): 30 → 22 with the deletion of the Storage & Sign In window, the Keep / Discard and sign-out
+    // confirmations and the consent window (eight static layers). ⚠️ WP5's account dialogs take their classes from
+    // `src/ui/account/components/styles.ts` constants, so this static reader does not see them (recorded in the report).
+    expect(layers.length).toBeGreaterThanOrEqual(22);
     expect(layers.some((l) => l.tag === "Dialog.Overlay")).toBe(true);
     expect(layers.some((l) => l.tag === "Dialog.Content")).toBe(true);
   });

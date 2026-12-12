@@ -140,7 +140,8 @@ describe("WI-3 wiring: the real AuthProvider, claim module, hook and banner", ()
     await authReports(null);
     expect(state()).toBe("pre_auth");
     expect(sessionStorage.getItem(INVITE_KEY)).toBe("tok-1");
-    expect(screen.getByText("Sign in to claim your invitation.")).toBeInTheDocument();
+    // v0.93.0 (ACCOUNT-CONTRACT §10): the signed-out banner's sentence and its two sign-in buttons.
+    expect(screen.getByRole("button", { name: "Sign in with Microsoft" })).toBeInTheDocument();
 
     await authReports(MICROSOFT_UNVERIFIED);
     await waitFor(() => expect(state()).toBe("claimed"));

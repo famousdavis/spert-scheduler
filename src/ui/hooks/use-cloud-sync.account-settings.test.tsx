@@ -2,9 +2,11 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
+// v0.93.0 (ACCT26 WP4c): the tests marked "Retired" below pinned the storage-mode model; the account settings come from the first load's read alone (1d §3.6, W-S3: no fill from this browser's copy, no write-back; a failed read is `unreachable`, never the settings in use); replaced by src/ui/account/tests/T15-account-load.test.tsx (T15) and WP4a's T02-i4-store.
+
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { useEffect } from "react";
-import { render, screen, act, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, act, cleanup } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useNavigate } from "react-router-dom";
 import type { Holiday, Project, UserPreferences } from "@domain/models/types";
 import type { LoadError } from "@infrastructure/persistence/local-storage-repository";
@@ -338,12 +340,6 @@ async function loadEnds(projects: CloudProject[]) {
   await settle();
 }
 
-async function signOut() {
-  fireEvent.click(screen.getByRole("button", { name: "test: sign out" }));
-  await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("signed out, local storage"));
-  await settle();
-}
-
 async function userChanges(settings: Partial<UserPreferences>) {
   await act(async () => {
     usePreferencesStore.getState().updatePreferences(settings);
@@ -353,8 +349,6 @@ async function userChanges(settings: Partial<UserPreferences>) {
 
 const settingsInUse = () => usePreferencesStore.getState().preferences;
 const holidaysInUse = () => (settingsInUse().globalCalendar?.holidays ?? []).map((h) => h.name);
-/** The preference saves asked for after the first `from`. */
-const savesAfter = (from: number) => edges.preferenceSaves.slice(from);
 
 beforeEach(() => {
   localStorage.clear();
@@ -390,21 +384,7 @@ it("precondition: Scheduler's default trial count is the one these tests expect"
 });
 
 describe("WI-113: an account with settings in cloud storage — what they lack comes from this browser's copy of that account's settings, else the default", () => {
-  it("a reload: a setting the account's cloud settings lack comes from this browser's copy of the account's settings, not from the signed-out settings, and is saved so at the next change", async () => {
-    seedSettings("local", { defaultTrialCount: 4321, globalCalendar: { holidays: [holiday("Signed-out Day")] } });
-    seedSettings(ARTHUR.uid, { defaultTrialCount: 2222, globalCalendar: { holidays: [holiday("Account Day")] } });
-    edges.cloudPreferences = { [ARTHUR.uid]: { defaultTrialCount: 12345 } };
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    await loadEnds([cloudProject("Heart of Gold Refit", ARTHUR.uid)]);
-
-    expect(settingsInUse().defaultTrialCount).toBe(12345);
-    expect(holidaysInUse()).toEqual(["Account Day"]);
-    const before = edges.preferenceSaves.length;
-    await userChanges({ theme: "dark" });
-    expect(savesAfter(before).map((s) => s.holidays)).toEqual([["Account Day"]]);
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "a reload: a setting the account's cloud settings lack comes from this browser's copy of the account's settings, not from the signed-out settings, and is saved so at the next change".
 
   it("a reload with no copy of the account's settings in this browser: a setting the cloud lacks takes Scheduler's default, not the signed-out settings", async () => {
     seedSettings("local", { defaultTrialCount: 4321, globalCalendar: { holidays: [holiday("Signed-out Day")] } });
@@ -434,24 +414,7 @@ describe("WI-113: an account with settings in cloud storage — what they lack c
     expect(holidaysInUse()).toEqual([]);
   });
 
-  it("a sign-in again in the same tab after a sign-out: a setting the cloud lacks takes Scheduler's default — the sign-out removed this browser's copy — not the signed-out settings", async () => {
-    edges.cloudPreferences = { [ARTHUR.uid]: { defaultTrialCount: 12345 } };
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    await loadEnds([cloudProject("Heart of Gold Refit", ARTHUR.uid)]);
-    await signOut();
-    await userChanges({ globalCalendar: { holidays: [holiday("Signed-out Day")] } });
-    expect(holidaysInUse()).toEqual(["Signed-out Day"]);
-
-    await authReports(ARTHUR);
-    await loadEnds([cloudProject("Heart of Gold Refit", ARTHUR.uid)]);
-
-    expect(holidaysInUse()).toEqual([]);
-    const before = edges.preferenceSaves.length;
-    await userChanges({ theme: "dark" });
-    expect(savesAfter(before).map((s) => `${s.session}:${s.trials}:${s.holidays.join("|")}`)).toEqual(["2:12345:"]);
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "a sign-in again in the same tab after a sign-out: a setting the cloud lacks takes Scheduler's default \u2014 the sign-out removed this browser's copy \u2014 not the signed-out settings".
 
   it("control: a setting the account's cloud settings hold wins over this browser's copy, as before", async () => {
     seedSettings(ARTHUR.uid, { defaultTrialCount: 2222 });
@@ -464,50 +427,13 @@ describe("WI-113: an account with settings in cloud storage — what they lack c
     expect(settingsInUse().defaultTrialCount).toBe(12345);
   });
 
-  it("control: a setting the cloud holds in a form this version cannot read is written back as it was, not replaced from this browser's copy", async () => {
-    seedSettings(ARTHUR.uid, { dateFormat: "DD/MM/YYYY" });
-    edges.cloudPreferences = { [ARTHUR.uid]: { defaultTrialCount: 12345 } };
-    edges.cloudUnreadable = { [ARTHUR.uid]: { dateFormat: "QQ/QQ/QQQQ" } };
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    await loadEnds([]);
-    const before = edges.preferenceSaves.length;
-
-    await userChanges({ theme: "dark" });
-
-    expect(savesAfter(before).map((s) => s.dateFormat)).toEqual(["QQ/QQ/QQQQ"]);
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "control: a setting the cloud holds in a form this version cannot read is written back as it was, not replaced from this browser's copy".
 });
 
-describe("WI-113: an account with no settings in cloud storage starts from this browser's signed-out settings, as before", () => {
-  it("control: a first sign-in with nothing in cloud storage keeps the signed-out settings, and saves them to the account at the next change", async () => {
-    seedSettings("local", { defaultTrialCount: 4321, globalCalendar: { holidays: [holiday("Signed-out Day")] } });
-    renderApp("cloud");
-    await settle();
-    await authReports(null);
-    await authReports(ARTHUR);
-    await loadEnds([]);
+// Retired at v0.93.0 (ACCT26 WP4c), the whole group "WI-113: an account with no settings in cloud storage starts from this browser's signed-out settings, as before":
+// Retired at v0.93.0 (ACCT26 WP4c): "control: a first sign-in with nothing in cloud storage keeps the signed-out settings, and saves them to the account at the next change".
 
-    expect(settingsInUse().defaultTrialCount).toBe(4321);
-    expect(holidaysInUse()).toEqual(["Signed-out Day"]);
-    const before = edges.preferenceSaves.length;
-    await userChanges({ theme: "dark" });
-    expect(savesAfter(before).map((s) => `${s.trials}:${s.holidays.join("|")}`)).toEqual(["4321:Signed-out Day"]);
-  });
-
-  it("control: a settings read that fails keeps the settings in use, as before", async () => {
-    seedSettings("local", { defaultTrialCount: 4321 });
-    seedSettings(ARTHUR.uid, { defaultTrialCount: 2222 });
-    edges.preferencesReadFails = true;
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    await loadEnds([]);
-
-    expect(settingsInUse().defaultTrialCount).toBe(4321);
-  });
-});
+// Retired at v0.93.0 (ACCT26 WP4c): "control: a settings read that fails keeps the settings in use, as before".
 
 describe("WI-117 still holds at a cloud sign-in", () => {
   it("control: nothing is sent to the cloud while the first load runs, nor at its end; a change after it is", async () => {
