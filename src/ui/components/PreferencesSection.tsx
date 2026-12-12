@@ -352,7 +352,7 @@ export function PreferencesSection() {
           </span>
           <ToggleSwitch
             ariaLabel="Enable dependencies by default"
-            disabled={waiting}
+            {...held}
             checked={preferences.defaultDependencyMode}
             onChange={(val) => updatePreferences({ defaultDependencyMode: val })}
           />
@@ -368,7 +368,7 @@ export function PreferencesSection() {
           </span>
           <ToggleSwitch
             ariaLabel="Enable heuristic by default"
-            disabled={waiting}
+            {...held}
             checked={preferences.defaultHeuristicEnabled}
             onChange={(val) => updatePreferences({ defaultHeuristicEnabled: val })}
           />
@@ -429,7 +429,7 @@ export function PreferencesSection() {
           </span>
           <ToggleSwitch
             ariaLabel="Enable Parkinson's Law by default"
-            disabled={waiting}
+            {...held}
             checked={preferences.defaultParkinsonsLawEnabled ?? true}
             onChange={(val) => updatePreferences({ defaultParkinsonsLawEnabled: val })}
           />

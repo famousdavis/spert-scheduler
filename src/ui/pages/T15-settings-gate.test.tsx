@@ -138,7 +138,7 @@ function preferencesHeld(container: HTMLElement): HTMLElement[] {
   ];
 }
 
-/** Preferences' three switches: `ToggleSwitch` takes `disabled` but no description, so these are checked apart. */
+/** Preferences' three switches (since WP4c, `ToggleSwitch` forwards `aria-describedby`, so they are tied to #10 too). */
 function preferencesSwitches(): HTMLElement[] {
   return [
     screen.getByRole("switch", { name: "Enable dependencies by default" }),
@@ -200,7 +200,11 @@ describe.each(["pending", "unreachable"] as const)("T15: settings %s", (state) =
       expect(el, el.getAttribute("name") ?? el.textContent ?? "").toBeDisabled();
       expect(el, el.getAttribute("name") ?? el.textContent ?? "").toHaveAttribute("aria-describedby", lineId);
     }
-    for (const sw of preferencesSwitches()) expect(sw).toBeDisabled();
+    for (const sw of preferencesSwitches()) {
+      expect(sw).toBeDisabled();
+      // Falsifier: ToggleSwitch.tsx · drop `aria-describedby={describedBy}` → red.
+      expect(sw).toHaveAccessibleDescription(ACCOUNT_SETTINGS_WAIT_LINE);
+    }
   });
 
   // Falsifier (c): PreferencesSection.tsx · spread `{...held}` onto the Theme select → this goes red.
