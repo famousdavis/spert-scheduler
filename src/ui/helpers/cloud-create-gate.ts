@@ -13,19 +13,23 @@ import {
  *
  * v0.93.0 (ACCT26): the Dashboard's line and both import lines are William's approved lines #7 and #9
  * (`APPROVED-WORDS-sch-v0.93.0.md`), held in `@ui/account/words`; the gate is "restoring, or signed in with the
- * account's first load not ready". The other lines here are unchanged (no approved replacement).
+ * account's first load not ready". The New Project window's line and the sample's toast are #17 and #18
+ * (`APPROVED-WORDS-sch-v0.93.0-amend2.md`).
  *
- * ⚠️ None of them promises anything about time: the load can be slow, or end in failure — and when it
- * fails the controls come back too, so "until … ends" is true in both cases, where "until your
- * projects have loaded" would not be. And none says "your projects": once the projects arrive the
- * user's settings are still loading, and the controls are still greyed.
+ * ⚠️ None of them promises anything about time: the load can be slow, or fail. Since v0.93.0 the account's first load
+ * reads the projects AND the settings together, as one step (design 1d §3.6), so "until your account's projects load"
+ * is true for as long as the controls are greyed: they come back only when both reads have answered. If the load
+ * fails, the controls stay greyed and the page shows "Couldn't reach your account. SPERT® Scheduler will keep trying."
+ * (approved #14) instead of the list, so no line here is left claiming a load that has ended. Before v0.93.0 the
+ * settings loaded after the projects, and these lines avoided "your projects" for that reason.
  */
 
 /** The Dashboard's line under its greyed-out buttons (v0.93.0: approved line #7). */
 export const CLOUD_CREATE_CONTROLS_NOTE = CREATE_WAITS_FOR_ACCOUNT;
 
 /** The New Project window's line, when the window was opened before the load began. */
-export const CLOUD_CREATE_WAIT_NOTE = "A new project can’t be created until loading from cloud storage ends.";
+/** v0.93.0: approved line #17 (`APPROVED-WORDS-sch-v0.93.0-amend2.md`). */
+export const CLOUD_CREATE_WAIT_NOTE = "A new project can't be created until your account's projects load.";
 
 /**
  * Settings' Import Activities' line, under its greyed-out button — for EVERY project it can import
@@ -54,8 +58,8 @@ export const CLOUD_PROJECT_IMPORT_PICK_AGAIN = "Choose the file again when loadi
  * The toast when Load Sample's build lands while the first cloud load runs, and nothing is added. A
  * toast and not the note: the user may have left the Dashboard, and the note, by then.
  */
-export const SAMPLE_NOT_ADDED_MESSAGE =
-  "The sample wasn’t added because loading from cloud storage hadn’t ended. Press Load Sample again when it has.";
+export const SAMPLE_NOT_ADDED_MESSAGE = // v0.93.0: approved line #18 (amend2)
+  "The sample wasn't added because your account's projects hadn't loaded. Press Load Sample again when they have.";
 
 /**
  * `aria-describedby` naming the reason while a control is unavailable, nothing otherwise — so a

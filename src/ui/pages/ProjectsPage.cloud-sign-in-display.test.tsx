@@ -254,7 +254,7 @@ const PROJECT_LOAD_FAILED =
 const UNAVAILABLE = "This project is no longer available.";
 const MAY_HAVE_BEEN_DELETED = "It may have been deleted or is no longer shared with you.";
 const SIGNED_OUT_ADVICE =
-  "It isn’t among the projects this browser can open without signing in. If it’s in cloud storage, sign in to cloud storage with the account that has it.";
+  "It isn't among the projects this browser can open while you're signed out. If it's in your account, sign in with the account that has it.";
 const ALPHA = "Local Alpha";
 const BETA = "Local Beta";
 const CACHED = "Cached Gamma";

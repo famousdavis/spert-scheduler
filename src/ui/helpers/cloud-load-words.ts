@@ -20,4 +20,4 @@ export const CLOUD_LOADING_LINE = ACCOUNT_LOADING_LINE;
 
 /** The project page's second line, its project not in the list while no one is signed in. */
 export const PROJECT_SIGNED_OUT_LINE =
-  "It isn’t among the projects this browser can open without signing in. If it’s in cloud storage, sign in to cloud storage with the account that has it.";
+  "It isn't among the projects this browser can open while you're signed out. If it's in your account, sign in with the account that has it."; // v0.93.0: approved #19 (amend2)
