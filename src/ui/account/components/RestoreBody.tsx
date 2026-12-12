@@ -3,7 +3,6 @@
 // See LICENSE file in the project root for full license text.
 
 import { CONTINUE_WITHOUT_SIGNING_IN, RESTORE_TIMEOUT_TEXT, TRY_AGAIN } from "@ui/helpers/spert-account";
-import { ACCOUNT_LOADING_LINE } from "../words";
 import { BTN_SECONDARY, WAIT_BOX } from "./styles";
 
 export interface RestoreBodyProps {
@@ -24,12 +23,13 @@ export interface RestoreBodyProps {
 export function RestoreBody({ timedOut, onTryAgain, onContinue }: Readonly<RestoreBodyProps>) {
   if (!timedOut) {
     return (
-      <div role="status" className={WAIT_BOX} data-testid="account-restoring">
+      // The frame's loading state only (contract §9.1). No words: until the restore settles, "Loading your account's
+      // projects…" may be false (the session can end signed out), the GO's lesson from Forecaster's waiting line.
+      <div className={WAIT_BOX} data-testid="account-restoring" aria-busy="true">
         <span
           aria-hidden="true"
           className="inline-block w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"
         />
-        <p className="text-gray-500 dark:text-gray-400 text-lg">{ACCOUNT_LOADING_LINE}</p>
       </div>
     );
   }

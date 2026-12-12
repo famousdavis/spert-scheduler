@@ -18,9 +18,12 @@ import { UnreachableBody } from "./UnreachableBody";
 afterEach(cleanup);
 
 describe("§9.1: restoring", () => {
-  it("until the bound: the loading state, approved line #8", () => {
+  // Falsifier: render approved line #8 while restoring (a line that is false if the restore ends signed out).
+  it("until the bound: the frame's loading state, with no words and no button", () => {
     render(<RestoreBody timedOut={false} onTryAgain={vi.fn()} onContinue={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent(/^Loading your account's projects…$/);
+    const body = screen.getByTestId("account-restoring");
+    expect(body).toHaveAttribute("aria-busy", "true");
+    expect(body.textContent).toBe("");
     expect(screen.queryByRole("button")).toBeNull();
   });
 
