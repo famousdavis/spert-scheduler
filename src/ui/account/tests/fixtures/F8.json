@@ -1,0 +1,139 @@
+{
+  "meta": {
+    "fixture": "F8",
+    "release": "v0.79.9",
+    "sha": "349c4847275a05369d00e00fcaa8f10400694855",
+    "captured": "2026-12-12T16:30:56.690Z",
+    "how": "v0.79.9 (8131ad4^): signed in as U, Settings → Cloud, two New Projects mirrored; the page dies; one project deleted on another device; a reload restoring U: the first answer's `setProjects` replaced the index and, before SD-3's sweep (v0.79.10), left the dropped project's key unindexed.",
+    "uids": {
+      "U": "uid-ulla"
+    },
+    "expected": "1d §7.3 F8: \"prefix scan: classified by `owner`\"",
+    "capture": {
+      "state": "F8",
+      "pages": [
+        "---- page F8:1 (v0.79.9) starts on an empty browser",
+        "---- page F8:2 (v0.79.9) loads state F8-p1"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": "uid-ulla"
+    }
+  },
+  "localStorage": {
+    "spert:project-index:uid-ulla": "[\"6f8cd50c-51b7-45db-a8a4-b97ecc3498a8\"]",
+    "spert:project:uid-ulla:6f8cd50c-51b7-45db-a8a4-b97ecc3498a8": "{\"id\":\"6f8cd50c-51b7-45db-a8a4-b97ecc3498a8\",\"name\":\"Ulla's renovation\",\"createdAt\":\"2026-12-12T16:30:48.748Z\",\"schemaVersion\":25,\"owner\":\"uid-ulla\",\"scenarios\":[{\"id\":\"249b0bbe-f9f2-471b-9e1c-a2ffaf29952c\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"7b4d3de2-19e0-43ec-a0ec-f3408f6aca2e\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"5a66c4cb-f9b7-4d7a-ac94-6ed6b26a14e5\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"e6c2236a-d0fc-4aa4-b4b1-9d5a1babdd5a\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"552d626b-4882-46e8-a8b8-cd923c24e053\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:uid-ulla:7e35a7c5-4728-4067-b4fb-7266284d03e1": "{\"id\":\"7e35a7c5-4728-4067-b4fb-7266284d03e1\",\"name\":\"Ulla's archive sort\",\"createdAt\":\"2026-12-12T16:30:49.581Z\",\"schemaVersion\":25,\"owner\":\"uid-ulla\",\"scenarios\":[{\"id\":\"1ee2baaf-3b7b-486b-bd5c-8ca21b5e542f\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"4f68e9bb-e19b-41c5-83a8-462f602acc38\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"cd5f8722-32c4-4821-811d-304140638bd5\",\"name\":\"Draft the plan\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"a5403024-6397-4377-95c1-31f082c8c2ff\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:storage-mode": "cloud",
+    "spert:user-preferences:uid-ulla": "{\"defaultTrialCount\":10000,\"defaultDistributionType\":\"triangular\",\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultActivityTarget\":0.5,\"defaultProjectTarget\":0.95,\"dateFormat\":\"MM/DD/YYYY\",\"autoRunSimulation\":false,\"theme\":\"system\",\"storeFullSimulationData\":false,\"defaultHeuristicEnabled\":false,\"defaultHeuristicMinPercent\":75,\"defaultHeuristicMaxPercent\":200,\"defaultDependencyMode\":false,\"defaultParkinsonsLawEnabled\":true,\"ganttViewMode\":\"deterministic\",\"ganttShowToday\":true,\"ganttShowCriticalPath\":true,\"ganttShowProjectName\":false,\"ganttShowArrows\":true,\"workDays\":[1,2,3,4,5],\"suppressLocalStorageWarning\":false}",
+    "spert_tos_accepted_version": "10-05-2026"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [
+      {
+        "id": "6f8cd50c-51b7-45db-a8a4-b97ecc3498a8",
+        "owner": "uid-ulla",
+        "members": {
+          "uid-ulla": "owner"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Ulla's renovation",
+          "createdAt": "2026-12-12T16:30:48.748Z",
+          "schemaVersion": 25,
+          "owner": "uid-ulla",
+          "scenarios": [
+            {
+              "id": "249b0bbe-f9f2-471b-9e1c-a2ffaf29952c",
+              "name": "Baseline",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "7b4d3de2-19e0-43ec-a0ec-f3408f6aca2e",
+                  "name": "Survey the site",
+                  "min": 1,
+                  "mostLikely": 2,
+                  "max": 4,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "5a66c4cb-f9b7-4d7a-ac94-6ed6b26a14e5",
+                  "name": "Order materials",
+                  "min": 2,
+                  "mostLikely": 3,
+                  "max": 6,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "e6c2236a-d0fc-4aa4-b4b1-9d5a1babdd5a",
+                  "name": "Assemble",
+                  "min": 4,
+                  "mostLikely": 6,
+                  "max": 12,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 10000,
+                "rngSeed": "552d626b-4882-46e8-a8b8-cd923c24e053",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": false,
+                "parkinsonsLawEnabled": true
+              },
+              "bands": []
+            }
+          ],
+          "members": {
+            "uid-ulla": "owner"
+          },
+          "updatedAt": "2026-12-12T16:30:49.061Z"
+        }
+      }
+    ],
+    "settings": {
+      "defaultTrialCount": 10000,
+      "defaultDistributionType": "triangular",
+      "defaultConfidenceLevel": "mediumConfidence",
+      "defaultActivityTarget": 0.5,
+      "defaultProjectTarget": 0.95,
+      "dateFormat": "MM/DD/YYYY",
+      "autoRunSimulation": false,
+      "theme": "system",
+      "storeFullSimulationData": false,
+      "defaultHeuristicEnabled": false,
+      "defaultHeuristicMinPercent": 75,
+      "defaultHeuristicMaxPercent": 200,
+      "defaultDependencyMode": false,
+      "defaultParkinsonsLawEnabled": true,
+      "ganttViewMode": "deterministic",
+      "ganttShowToday": true,
+      "ganttShowCriticalPath": true,
+      "ganttShowProjectName": false,
+      "ganttShowArrows": true,
+      "workDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "suppressLocalStorageWarning": false
+    }
+  },
+  "firstReport": "uid-ulla",
+  "oldMode": "cloud"
+}

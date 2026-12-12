@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "fixture": "F1",
+    "release": "v0.92.3",
+    "sha": "7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:28:55.819Z",
+    "how": "Signed out with local storage, never signed in: ProjectsPage's New Project (`addProject(name, null)`) twice with activities added and estimated in the grid, one Clone (`cloneProject`), and a date-format change in Settings (`updatePreferences`).",
+    "uids": {
+      "U": "uid-ulla"
+    },
+    "expected": "1d §7.3 F1: \"shown signed out; untouched\"",
+    "capture": {
+      "state": "F1",
+      "pages": [
+        "---- page F1:1 (v0.92.3) starts on an empty browser"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": null
+    }
+  },
+  "localStorage": {
+    "spert:project-index:local": "[\"7f7ae36d-714f-42ad-99a2-af575f1dc530\",\"69935517-ca33-46ac-8d06-3b2bd5e5daa4\",\"25344008-8b6e-40c5-b829-c4ec01f3bd2a\"]",
+    "spert:project:local:25344008-8b6e-40c5-b829-c4ec01f3bd2a": "{\"id\":\"25344008-8b6e-40c5-b829-c4ec01f3bd2a\",\"name\":\"Kitchen refit (Copy)\",\"createdAt\":\"2026-12-12T16:28:55.797Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"0f5ac647-dd65-431c-a090-44f552e4c118\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"cedb1a60-4a20-4c62-be0a-b85450d1dc4b\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"a2003bd0-8b0f-48f7-b0ba-71b044eb385c\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"b36ab9af-1806-44fb-a7d5-cd14bc3d1400\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"9d274de1-eb08-467c-97ed-aa3d5bc8e95f\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:local:69935517-ca33-46ac-8d06-3b2bd5e5daa4": "{\"id\":\"69935517-ca33-46ac-8d06-3b2bd5e5daa4\",\"name\":\"Garden shed\",\"createdAt\":\"2026-12-12T16:28:55.298Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"39be80ad-3430-4c39-8aa5-3f6b5511af1f\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"d98e22a8-4957-41aa-ae4c-346217742987\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"b08ff9bd-67cd-4003-8a7e-b2251a6cd119\",\"name\":\"Draft the plan\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"ee15c2e7-6bef-4f48-8fbd-11cdcdd95292\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:local:7f7ae36d-714f-42ad-99a2-af575f1dc530": "{\"id\":\"7f7ae36d-714f-42ad-99a2-af575f1dc530\",\"name\":\"Kitchen refit\",\"createdAt\":\"2026-12-12T16:28:54.760Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"deeb55db-561f-4722-9695-158a0b8d02c3\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"fa6161e6-562d-42ce-9acf-2375e4037f24\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"7d6e2656-1a0a-440b-90cc-0dc5ef8a3c0f\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"90c502e0-4e7c-44a5-b422-739345e83911\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"9d274de1-eb08-467c-97ed-aa3d5bc8e95f\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:user-preferences:local": "{\"defaultTrialCount\":10000,\"defaultDistributionType\":\"triangular\",\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultActivityTarget\":0.5,\"defaultProjectTarget\":0.95,\"dateFormat\":\"DD/MM/YYYY\",\"autoRunSimulation\":false,\"theme\":\"system\",\"storeFullSimulationData\":false,\"defaultHeuristicEnabled\":false,\"defaultHeuristicMinPercent\":75,\"defaultHeuristicMaxPercent\":200,\"defaultDependencyMode\":false,\"defaultParkinsonsLawEnabled\":true,\"ganttViewMode\":\"deterministic\",\"ganttShowToday\":true,\"ganttShowCriticalPath\":true,\"ganttShowProjectName\":false,\"ganttShowArrows\":true,\"workDays\":[1,2,3,4,5],\"suppressLocalStorageWarning\":false}"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [],
+    "settings": null
+  },
+  "firstReport": null,
+  "oldMode": "local"
+}
