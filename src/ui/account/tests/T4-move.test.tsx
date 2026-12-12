@@ -143,6 +143,8 @@ describe("T4: a ticked move", () => {
     expect(getRecord(localStorage, A.uid, "local", local.id)?.state).toBe("kept");
     expect(localStorage.getItem(projectKey(A.uid, held.id))).toBeNull();
     expect(getRecord(localStorage, A.uid, "held", held.id)).toBeNull();
+    // Close itself removed the held row (the moved line counts it): not the next phase's recogniser alone.
+    expect(JSON.parse(localStorage.getItem(MOVED_LINE_KEY)!)).toMatchObject({ n: 1 });
     // A kept copy with unchanged content is no candidate again.
     expect(useAccountStateStore.getState().candidates.map((c) => c.name)).toEqual([]);
   });
@@ -162,7 +164,9 @@ describe("T4: a ticked move", () => {
     expect(localStorage.getItem(projectKey(A.uid, held.id))).toBeNull();
   });
 
-  // Falsifier: account-phase.ts `moveTicked` · drop the `upload.moving` guard → red (two creates).
+  // Falsifier T4-F6 (run; SURVIVED, recorded): account-phase.ts `moveTicked` · drop the `upload.moving` guard. The second
+  // call then waits on the account lock and re-reads the record (K3): `moved`, so it creates nothing. Either layer alone
+  // keeps one create; this case pins the outcome.
   it("a double click moves once", async () => {
     const local = makeProject("Once", 1);
     await signedIn(() => put(localStorage, "local", local));

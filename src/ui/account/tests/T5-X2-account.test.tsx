@@ -331,7 +331,9 @@ describe("T3: I8 after the four sign-outs and a cold boot that settles signed ou
 // ── X2 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe("X2: two people in one page", () => {
-  // Falsifier: use-cloud-sync.ts `runAccountSession`'s end · drop `resetAccountState()` → red (A's candidates for B).
+  // Falsifier X2-F2: use-cloud-sync.ts `runAccountSession`'s end · drop `resetAccountState()` → red in eleven other cases
+  // of this file (an upload dialog or candidates that outlive their session); this case survives it, because B's phase
+  // replaces the candidates. It pins B's list and that A's candidates are not B's.
   it("A's candidates and list leave at the change of person; B's are B's own", async () => {
     freshPage();
     put(localStorage, A.uid, makeProject("A's held", 1));

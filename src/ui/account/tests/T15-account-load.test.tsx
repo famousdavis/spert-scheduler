@@ -232,7 +232,9 @@ describe("later list loads read the list only; an ended session's answer changes
     expect(readsOf("getDocFromServer")).toBe(settings);
   });
 
-  // Falsifier: use-cloud-sync.ts `reload` · drop the `if (ended || slot !== mine) return;` check → red.
+  // Falsifier T15-F8 (run; SURVIVED, recorded): use-cloud-sync.ts `reload` · drop `if (ended || slot !== mine) return;`.
+  // A read in flight on an ended instance rejects `aborted` (WP2 F2), so no late SUCCESS reaches the check here; the
+  // check stays as the load slot's guard. What this case pins is the outcome: nothing of the account is listed.
   it("a re-fetch answering after a sign-out puts nothing of the account in the list", async () => {
     freshPage();
     seedOwn(makeProject("Alpha", 1));
