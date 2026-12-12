@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { matchPath, useLocation, useNavigate } from "react-router-dom";
 
 /**
  * The collection screen (ACCOUNT-CONTRACT §6.2 step 3, §8 step 6; design 1d §3.7 row 12, ruling 31): `/projects`. The
@@ -15,6 +15,8 @@ import { useNavigate } from "react-router-dom";
 export const COLLECTION_PATH = "/projects";
 
 let navigate: ((path: string) => void) | null = null;
+/** The router's current path, kept by the frame (`useAccountNavigation`); null while no frame is mounted. */
+let currentPath: string | null = null;
 
 export function setCollectionNavigator(fn: ((path: string) => void) | null): void {
   navigate = fn;
@@ -29,13 +31,29 @@ export function goToCollection(): void {
   }
 }
 
-/** Registers the router's navigation for the session's steps. Call once, inside the router (the frame does). */
+/** The project id the URL names (`/project/:id`), or null: on another page, or while no frame is mounted. */
+export function urlProjectId(): string | null {
+  if (currentPath === null) return null;
+  return matchPath("/project/:id", currentPath)?.params.id ?? null;
+}
+
+/**
+ * Registers the router's navigation for the session's steps, and keeps the router's current path for them
+ * (`urlProjectId`). Call once, inside the router (the frame does).
+ */
 export function useAccountNavigation(): void {
   const nav = useNavigate();
+  const { pathname } = useLocation();
   useEffect(() => {
     setCollectionNavigator((path) => nav(path, { replace: true }));
     return () => setCollectionNavigator(null);
   }, [nav]);
+  useEffect(() => {
+    currentPath = pathname;
+    return () => {
+      currentPath = null;
+    };
+  }, [pathname]);
 }
 
 /** §8.1: focus goes to the chip. */

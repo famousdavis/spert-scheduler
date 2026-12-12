@@ -36,6 +36,7 @@ import {
 } from "@ui/account/session/account-load";
 import { endAccountPhase, runPhaseForSession } from "@ui/account/session/account-phase";
 import { resetAccountState } from "@ui/account/session/account-state";
+import { leaveRefusedBrowserItem } from "@ui/account/session/refused-url";
 import type { AccountRow } from "@ui/account/core/content-form";
 
 // Module-level driver handle. Written by useCloudSync when the driver is
@@ -157,6 +158,8 @@ function runAccountSession(ctx: SessionCtx): () => void {
         return;
       }
       ready = true;
+      // §6.2 (WP9): a URL naming a project the account refused that this browser holds: steps 2–4, no notice.
+      leaveRefusedBrowserItem(ctx.uid, out.result);
       const rows = showList(ctx, out.result, out.values.projectOrder);
       usePreferencesStore.getState().applyAccountSettings({ state: "ready", values: out.values });
       store().setCloudLoadFailed(false);
