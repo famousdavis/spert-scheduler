@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { fileURLToPath, URL } from "url";
 
 export default defineConfig({
@@ -31,6 +31,9 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // The Firestore emulator tests (`*.emu.test.ts`) need a running emulator: they run only under
+    // vitest.emu.config.ts, never in `npm test` or the ship gate.
+    exclude: [...configDefaults.exclude, "src/**/*.emu.test.ts"],
     coverage: {
       // Widened from core/domain/infrastructure so the UI, app and worker layers
       // are visible too. Files outside the old list were UNREPORTED, not 0% —
