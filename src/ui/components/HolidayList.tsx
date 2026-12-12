@@ -12,9 +12,16 @@ interface HolidayListProps {
   calendar: Calendar;
   countries: NagerCountry[];
   onUpdate: (calendar: Calendar) => void;
+  /**
+   * v0.93.0 (ACCT26 #11): passed by `CalendarEditor` for the Company Holidays editor while a signed-in user's settings
+   * are not ready. Edit, Remove, and an open edit's fields and Save are greyed out then; Cancel writes nothing and stays.
+   * Omitted: enabled.
+   */
+  held?: { disabled: boolean; "aria-describedby"?: string };
 }
 
-export function HolidayList({ calendar, countries, onUpdate }: HolidayListProps) {
+export function HolidayList({ calendar, countries, onUpdate, held }: HolidayListProps) {
+  const waiting = held?.disabled ?? false;
   const formatDate = useDateFormat();
 
   // Edit state
@@ -97,25 +104,28 @@ export function HolidayList({ calendar, countries, onUpdate }: HolidayListProps)
             <input
               type="text"
               name="editHolidayName"
+              {...held}
               aria-label="Holiday name"
               maxLength={NAME_MAX_LENGTH}
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
-              className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm w-44 bg-white dark:bg-gray-700 dark:text-gray-100"
+              className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm w-44 bg-white dark:bg-gray-700 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
             />
             <input
               type="text"
               name="editHolidayLocale"
+              {...held}
               aria-label="Holiday locale"
               maxLength={HOLIDAY_LOCALE_MAX_LENGTH}
               value={editLocale}
               onChange={(e) => setEditLocale(e.target.value)}
               placeholder="Locale"
-              className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm w-28 bg-white dark:bg-gray-700 dark:text-gray-100"
+              className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm w-28 bg-white dark:bg-gray-700 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
             />
             <input
               type="date"
               name="editHolidayStartDate"
+              {...held}
               aria-label="Holiday start date"
               value={editStartDate}
               onChange={(e) => {
@@ -124,21 +134,23 @@ export function HolidayList({ calendar, countries, onUpdate }: HolidayListProps)
                   setEditEndDate(e.target.value);
                 }
               }}
-              className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm bg-white dark:bg-gray-700 dark:text-gray-100"
+              className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm bg-white dark:bg-gray-700 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
             />
             <input
               type="date"
               name="editHolidayEndDate"
+              {...held}
               aria-label="Holiday end date"
               value={editEndDate}
               min={editStartDate}
               onChange={(e) => setEditEndDate(e.target.value)}
-              className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm bg-white dark:bg-gray-700 dark:text-gray-100"
+              className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm bg-white dark:bg-gray-700 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
             />
             <button
               onClick={saveEdit}
+              aria-describedby={held?.["aria-describedby"]}
               disabled={
-                !editName.trim() || !editStartDate || !editEndDate
+                waiting || !editName.trim() || !editStartDate || !editEndDate
               }
               className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 text-sm font-medium disabled:opacity-50"
             >
@@ -196,13 +208,15 @@ export function HolidayList({ calendar, countries, onUpdate }: HolidayListProps)
             <div className="flex items-center gap-2 shrink-0 ml-2">
               <button
                 onClick={() => startEditing(holiday)}
-                className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 text-sm"
+                {...held}
+                className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Edit
               </button>
               <button
                 onClick={() => removeHoliday(holiday.id)}
-                className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 text-sm"
+                {...held}
+                className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Remove
               </button>

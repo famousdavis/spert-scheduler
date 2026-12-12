@@ -2,6 +2,8 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
+// v0.93.0 (ACCT26 WP4c): the tests marked "Retired" below pinned the storage-mode model; signed in means the account (no local storage while signed in, no storage switch); a failed first load shows #14, not the end of loading; replaced by T15-account-load.test.tsx.
+
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, act, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
@@ -81,8 +83,15 @@ vi.mock("@infrastructure/firebase/firebase", () => ({
 
 vi.mock("@infrastructure/firebase/firestore-driver", () => ({
   FirestoreDriver: class {
+    uid = "";
     onSaveError() {}
+    // v0.93.0 (WP4c): a list load also says which rows the server confirmed (K7); every row here is confirmed.
     loadAll() {
+      return this.rawLoadAll().then((l: { projects: { id: string }[] }) => ({
+        ...l, confirmed: new Map(l.projects.map((p) => [p.id, true] as const)),
+      }));
+    }
+    rawLoadAll() {
       return new Promise<CloudLoad>((resolve, reject) => {
         firebase.loads.push({ resolve, reject });
       });
@@ -150,10 +159,9 @@ import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import { createProject } from "@app/api/project-service";
 import { ProjectsPage } from "./ProjectsPage";
 
-const LOADING = "Loading your projects from cloud storage…";
+const LOADING = "Loading your account's projects…";
 /** The Welcome panel's title (v0.89.0; it was "No projects yet."): its ® is a span, so the h2 is matched by its whole text. */
 const EMPTY = (_: string, el: Element | null) => el?.tagName === "H2" && el.textContent === "Welcome to SPERT® Scheduler";
-const LOAD_FAILED = "Scheduler couldn’t finish loading from cloud storage, so some projects may be missing here. Reload the page to try again.";
 
 const ARTHUR: FakeFirebaseUser = {
   uid: "uid-arthur",
@@ -183,7 +191,7 @@ function CloudSync() {
  */
 function Controls() {
   const { user, signOut } = useAuth();
-  const { mode, switchMode } = useStorage();
+  const { mode } = useStorage();
   return (
     <div>
       <p>
@@ -192,18 +200,15 @@ function Controls() {
       <button type="button" onClick={() => signOut()}>
         probe: sign out
       </button>
-      <button type="button" onClick={() => switchMode("local")}>
-        probe: use local storage
-      </button>
-      <button type="button" onClick={() => switchMode("cloud")}>
-        probe: use cloud storage
-      </button>
     </div>
   );
 }
 
 function renderApp(chosenStorage: "local" | "cloud") {
-  localStorage.setItem("spert:storage-mode", chosenStorage);
+  // v0.93.0 (WP4c): there is no storage mode. "cloud" means a remembered session (the hint), restored when auth
+  // reports its user; "local" means none (a sign-in then is a late settle, §9.1).
+  if (chosenStorage === "cloud") localStorage.setItem("spert-scheduler:acct:hint", "1");
+  _resetSignOutFlagsForTests();
   return render(
     <AuthProvider>
       <StorageProvider>
@@ -241,13 +246,6 @@ async function cloudLoadEnds(projects: CloudProject[]) {
   });
 }
 
-async function cloudLoadFails() {
-  const load = nextCloudLoad();
-  await act(async () => {
-    load.reject(new Error("unavailable"));
-  });
-}
-
 function expectLoading() {
   expect(screen.queryByText(LOADING)).not.toBeNull();
   expect(screen.queryByText(EMPTY)).toBeNull();
@@ -273,15 +271,7 @@ afterEach(() => {
 });
 
 describe("WI-109: the Dashboard says the user's cloud projects are loading, not that there are none", () => {
-  it("local storage: the empty Dashboard shows the Welcome panel at once, signed in or not", async () => {
-    renderApp("local");
-    expectEmpty();
-
-    await authResolves(ARTHUR);
-    expect(screen.getByText("probe: signed in, local storage")).toBeTruthy();
-    expectEmpty();
-    expect(firebase.loads).toHaveLength(0);
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "local storage: the empty Dashboard shows the Welcome panel at once, signed in or not".
 
   it("cloud storage: while a remembered sign-in is being restored, it says the projects are loading", async () => {
     renderApp("cloud");
@@ -317,19 +307,7 @@ describe("WI-109: the Dashboard says the user's cloud projects are loading, not 
     await waitFor(() => expectEmpty());
   });
 
-  it("a cloud load that FAILS ends the loading message rather than leaving it up", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    renderApp("cloud");
-    await authResolves(ARTHUR);
-    expect(firebase.loads).toHaveLength(1);
-    expectLoading();
-
-    await cloudLoadFails();
-    // WI-113: the loading message ends, and the failure is said — not "No projects yet." (owner ruling, 2026-10-16).
-    await waitFor(() => expect(screen.queryByText(LOADING)).toBeNull());
-    expect(screen.getByRole("alert")).toHaveTextContent(LOAD_FAILED);
-    expect(screen.queryByText(EMPTY)).toBeNull();
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "a cloud load that FAILS ends the loading message rather than leaving it up".
 
   it("signing out after a cloud load: no loading message, and the empty Dashboard says so", async () => {
     renderApp("cloud");
@@ -345,25 +323,7 @@ describe("WI-109: the Dashboard says the user's cloud projects are loading, not 
     expect(firebase.loads).toHaveLength(0);
   });
 
-  it("switching to local storage ends it; switching back to cloud shows it until that load ends", async () => {
-    renderApp("cloud");
-    await authResolves(ARTHUR);
-    await cloudLoadEnds([]);
-    await waitFor(() => expectEmpty());
-
-    fireEvent.click(screen.getByRole("button", { name: "probe: use local storage" }));
-    expect(screen.getByText("probe: signed in, local storage")).toBeTruthy();
-    expectEmpty();
-    expect(firebase.loads).toHaveLength(0);
-
-    fireEvent.click(screen.getByRole("button", { name: "probe: use cloud storage" }));
-    expect(firebase.loads).toHaveLength(1);
-    expectLoading();
-
-    await cloudLoadEnds([cloudProject("Magrathea Survey")]);
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Magrathea Survey" })).not.toBeNull());
-    expect(screen.queryByText(LOADING)).toBeNull();
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "switching to local storage ends it; switching back to cloud shows it until that load ends".
 
   it("signing in during the session: loading, then the projects", async () => {
     renderApp("cloud");

@@ -33,7 +33,6 @@ vi.mock("@ui/providers/StorageProvider", () => ({
 }));
 // The header's right-hand cluster and the banners are not the subject here.
 vi.mock("./AuthButton", () => ({ AuthButton: () => null }));
-vi.mock("./StorageLoginModal", () => ({ StorageLoginModal: () => null }));
 vi.mock("./LocalStorageWarningBanner", () => ({ LocalStorageWarningBanner: () => null }));
 vi.mock("./FirstRunBanner", () => ({ FirstRunBanner: () => null }));
 vi.mock("./AiTeardownBanner", () => ({ AiTeardownBanner: () => null }));
@@ -94,12 +93,20 @@ describe("WI-175: the header's SPERT® Scheduler", () => {
     // v0.90.0 (FRAME26 pass 3): the rebuilt About page has fourteen ® and two ™ in `main`, the h1's among them, and
     // every one is the frame's mark (contract §4): the glyph alone, the ™ with `--tm`. Until v0.89.0 there were two,
     // and the body heading's was a faint utility span. No ® or ™ stands in text outside a mark.
+    // ADJUSTED at v0.93.0 (ACCT26 WP4c): "Your data and storage" is now the account module's `AboutAccountText`, which
+    // names the app twice where the retired paragraphs named it once, and draws its marks as the frame's INLINE mark
+    // (`.sf-mark.sf-mark--inline`, stylesheet v5, D17). So `main` holds fifteen ®, and the two in that section's
+    // paragraphs are inline; every other one is the bare `.sf-mark` as before.
     renderHeader();
     const main = document.querySelector("main")!;
     const marks = [...main.querySelectorAll("span")].filter((s) => /[®™]/.test(s.textContent ?? "") && s.children.length === 0);
-    expect(marks.map((m) => m.textContent).join("")).toBe("®".repeat(14) + "™™");
+    expect(marks.map((m) => m.textContent).join("")).toBe("®".repeat(15) + "™™");
+    const accountText = [...main.querySelectorAll("section")].find((s) => s.querySelector("h2")?.textContent === "Your data and storage")!;
+    const inline = marks.filter((m) => accountText.contains(m));
+    expect(inline).toHaveLength(2);
     for (const m of marks) {
-      expect(m.getAttribute("class")).toBe(m.textContent === "™" ? "sf-mark sf-mark--tm" : "sf-mark");
+      const expected = m.textContent === "™" ? "sf-mark sf-mark--tm" : "sf-mark";
+      expect(m.getAttribute("class")).toBe(inline.includes(m) ? "sf-mark sf-mark--inline" : expected);
     }
     expect(marks[0]!.closest("h1")).not.toBeNull();
     const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { AuthButton } from "./AuthButton";
+import { useSessionStore, type AccountStatus } from "@ui/account/session/session-store";
 
 /**
  * The account chip on the SPERT® Suite frame (FRAME26 stage 4, v0.88.0). Rewritten from `AuthButton.contrast.test.tsx`
@@ -23,26 +24,20 @@ import { AuthButton } from "./AuthButton";
  * a class of its own.
  */
 
-const mockUser = { displayName: "Test User", email: "test@example.com" };
+const mockUser = { uid: "uid-t", displayName: "Test User", email: "test@example.com", photoURL: null };
 
-vi.mock("@ui/providers/AuthProvider", () => ({
-  useAuth: () => ({ user: (globalThis as { __authUser?: unknown }).__authUser ?? null }),
-}));
-vi.mock("@ui/providers/StorageProvider", () => ({
-  useStorage: () => ({ mode: (globalThis as { __mode?: string }).__mode ?? "local" }),
-}));
+// v0.93.0 (ACCT26): the chip is WP5's `AccountChip`, fed by the session; a build with Firebase, so it shows the state.
+vi.mock("@infrastructure/firebase/firebase", () => ({ isFirebaseAvailable: true, auth: null, db: null }));
 
-function renderChip(user: unknown, mode: string): HTMLElement {
-  (globalThis as { __authUser?: unknown }).__authUser = user;
-  (globalThis as { __mode?: string }).__mode = mode;
-  render(<AuthButton onOpenModal={vi.fn()} />);
+function renderChip(user: typeof mockUser | null, status: AccountStatus = user ? "signedIn" : "signedOut"): HTMLElement {
+  useSessionStore.setState({ status, user });
+  render(<AuthButton />);
   return screen.getByRole("button");
 }
 
 afterEach(() => {
   cleanup();
-  delete (globalThis as { __authUser?: unknown }).__authUser;
-  delete (globalThis as { __mode?: string }).__mode;
+  useSessionStore.setState({ status: "signedOut", user: null });
 });
 
 const FRAME = readFileSync(join(process.cwd(), "src", "styles", "spert-frame.css"), "utf8");
@@ -85,9 +80,9 @@ function ratio(a: string, b: string): number {
 const inlineStyled = (chip: HTMLElement) => [chip, ...chip.querySelectorAll("*")].filter((e) => e.hasAttribute("style"));
 
 describe("the account chip is the frame's .sf-chip, in every state", () => {
-  it("signed out: Local only | Sign in, named 'Sign in to cloud storage', no inline style anywhere", () => {
-    const chip = renderChip(null, "local");
-    expect(chip).toHaveAccessibleName("Sign in to cloud storage");
+  it("signed out: Local only | Sign in, named 'Sign in' (ACCOUNT-CONTRACT §4), no inline style anywhere", () => {
+    const chip = renderChip(null);
+    expect(chip).toHaveAccessibleName("Sign in");
     expect(chip).toHaveAttribute("aria-haspopup", "dialog");
     expect(chip.getAttribute("class")).toBe("sf-chip");
     expect(chip).toHaveAttribute("data-sf", "chip");
@@ -104,9 +99,9 @@ describe("the account chip is the frame's .sf-chip, in every state", () => {
     for (const shape of lock.querySelectorAll("[stroke]")) expect(shape.getAttribute("stroke")).toBe("currentColor");
   });
 
-  it("signed in, cloud: avatar and name | cloud, the cloud in the action segment's colour", () => {
-    const chip = renderChip(mockUser, "cloud");
-    expect(chip).toHaveAccessibleName("Signed in as Test (cloud). Open storage menu");
+  it("signed in: avatar and name | cloud, the cloud in the action segment's colour", () => {
+    const chip = renderChip(mockUser);
+    expect(chip).toHaveAccessibleName("Signed in as Test. Open account.");
     expect(chip.getAttribute("class")).toBe("sf-chip");
     const [state, act] = [...chip.children];
     expect(state!.getAttribute("class")).toBe("sf-chip-state");
@@ -121,12 +116,15 @@ describe("the account chip is the frame's .sf-chip, in every state", () => {
     expect(ratio("#ffffff", "#0070f3")).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("signed in, local: avatar and name | lock, the lock muted, not the action colour", () => {
-    const chip = renderChip(mockUser, "local");
-    expect(chip).toHaveAccessibleName("Signed in as Test (local only). Open storage menu");
-    const act = chip.querySelector(".sf-chip-act")!;
-    expect(act.querySelector("svg")).toHaveClass("text-gray-500", "dark:text-gray-400");
-    expect(screen.getByText("Test")).toHaveClass("text-gray-900", "dark:text-gray-100");
+  // v0.93.0: the lock-icon signed-in state is retired (ACCOUNT-CONTRACT §4); its replacement is the Restoring state,
+  // pinned here for its frame hooks and in `src/ui/account/components/T07-chip.test.tsx` for its names.
+  it("restoring: the chip's box, muted 'Account', no action segment, aria-disabled", () => {
+    const chip = renderChip(null, "restoring");
+    expect(chip).toHaveAccessibleName("Account, checking sign-in");
+    expect(chip).toHaveAttribute("aria-disabled", "true");
+    expect(chip.getAttribute("class")).toBe("sf-chip");
+    expect(chip.querySelector(".sf-chip-act")).toBeNull();
+    expect(inlineStyled(chip)).toEqual([]);
   });
 });
 

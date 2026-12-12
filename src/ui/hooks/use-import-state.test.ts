@@ -107,7 +107,7 @@ describe("useImportState — handleFileChange", () => {
     });
     expect(result.current.importState.step).toBe("error");
     if (result.current.importState.step !== "error") throw new Error();
-    expect(result.current.importState.error).toBe("Projects can’t be imported until loading from cloud storage ends.");
+    expect(result.current.importState.error).toBe("Projects can't be imported until your account's projects load.");
   });
 
   it("no file selected (cancelled picker) → leaves state untouched", () => {

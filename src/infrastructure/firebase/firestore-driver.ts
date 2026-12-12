@@ -268,7 +268,7 @@ function stripForUpload(project: Project): Project {
  * `replaceFirestore()` every call goes to the new instance (ACCOUNT-CONTRACT §8 step 2).
  */
 export class FirestoreDriver {
-  private uid: string;
+  readonly uid: string;
   private saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private pendingSaves = new Map<string, Project>();
   private onSaveErrorCb: ((error: unknown) => void) | null = null;

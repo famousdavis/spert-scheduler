@@ -3,11 +3,14 @@
 // See LICENSE file in the project root for full license text.
 
 import { useAuth } from "@ui/providers/AuthProvider";
-import { useSignInWithTosGate } from "@ui/hooks/useSignInWithTosGate";
+import { useSignIn } from "@ui/account/session/use-sign-in";
+import { SignInChoices } from "@ui/account/components/SignInChoices";
+import { TermsDialog } from "@ui/account/components/TermsDialog";
+import { Segments } from "@ui/account/components/Segments";
+import { invitationSignedOutText } from "@ui/helpers/spert-account";
+import { SCH_WORDS } from "@ui/account/words";
 import type { InvitationLandingState, UseInvitationLandingResult } from "@ui/hooks/useInvitationLanding";
 import { CLAIMING_MESSAGE, claimedElsewhereMessage, describeClaimFailure } from "@ui/helpers/claim-wording";
-import { ConsentModal } from "./ConsentModal";
-import { SignInButtons } from "./auth/SignInButtons";
 
 /**
  * Banner shown when the user arrives via an `?invite=<token>` URL.
@@ -50,35 +53,25 @@ const ROOT_CLASS: Readonly<Record<Shown, string>> = {
   failed: "sf-notice sf-notice--caution relative no-print",
 };
 
+/**
+ * Signed out (ACCOUNT-CONTRACT §10, v0.93.0): the contract's sentence, the two sign-in buttons and their note, the Terms
+ * gate and §6.3's errors, through the ONE sign-in hook (`useSignIn`) and WP5's `SignInChoices`, as the Account dialog
+ * shows them. With no Firebase both buttons are disabled with the no-Firebase line.
+ */
 function InvitedBody({ firebaseAvailable }: Readonly<{ firebaseAvailable: boolean }>) {
-  const tosGate = useSignInWithTosGate();
-  if (!firebaseAvailable) {
-    return (
-      <>
-        <p className="font-semibold">You&apos;ve been invited to a SPERT® Scheduler project.</p>
-        <p>Cloud sign-in is unavailable in this build.</p>
-      </>
-    );
-  }
+  const signIn = useSignIn();
   return (
     <>
-      <div className="space-y-1">
-        <p className="font-semibold">You&apos;ve been invited to a SPERT® Scheduler project.</p>
-        <p>Sign in to claim your invitation.</p>
-      </div>
-      {/* The sign-in buttons keep their own look inside the frame's notice (v0.88.0). */}
-      <SignInButtons
-        fullLabel
-        onGoogleClick={tosGate.handleGoogleClick}
-        onMicrosoftClick={tosGate.handleMicrosoftClick}
+      <p className="font-semibold">
+        <Segments value={invitationSignedOutText(SCH_WORDS)} />
+      </p>
+      <SignInChoices
+        firebaseAvailable={firebaseAvailable}
+        signingIn={signIn.signingIn}
+        failure={signIn.failure}
+        onSignIn={signIn.signIn}
       />
-      <ConsentModal
-        open={tosGate.consentOpen}
-        onOpenChange={(open) => {
-          if (!open) tosGate.handleCancel();
-        }}
-        onAccept={tosGate.handleAccept}
-      />
+      <TermsDialog open={signIn.termsOpen} onAccept={signIn.acceptTerms} onCancel={signIn.cancelTerms} />
     </>
   );
 }

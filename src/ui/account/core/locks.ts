@@ -66,5 +66,11 @@ export function makeAccountLock(locks: LockManagerLike | null = browserLocks()):
   };
 }
 
-/** The app's account lock, over the browser's Web Locks. */
-export const withAccountLock: AccountLock = (uid, mode, fn) => makeAccountLock()(uid, mode, fn);
+/** This page's fallback, ONE for the page, so two steps of this page still exclude each other without Web Locks. */
+let pageFallback: LockManagerLike | null = null;
+
+/** The app's account lock, over the browser's Web Locks (else the page's one fallback). */
+export const withAccountLock: AccountLock = (uid, mode, fn) => {
+  const locks = browserLocks() ?? (pageFallback ??= pageLocks());
+  return makeAccountLock(locks)(uid, mode, fn);
+};

@@ -57,6 +57,11 @@ interface DriverMock {
 
 let driverMock: DriverMock;
 
+/** v0.93.0 (WP4c): a list load's answer with every row server-confirmed (K7). Hoisted: `vi.mock` lifts it too. */
+function withConfirmed<T extends { projects: { id: string }[] }>(r: T): T & { confirmed: Map<string, boolean> } {
+  return { ...r, confirmed: new Map(r.projects.map((x) => [x.id, true] as const)) };
+}
+
 vi.mock("@infrastructure/firebase/firestore-driver", () => ({
   // Use a real class so `new FirestoreDriver(uid)` works under vitest's
   // mock hoisting. The constructor delegates to the per-test driverMock
@@ -66,7 +71,15 @@ vi.mock("@infrastructure/firebase/firestore-driver", () => ({
       return new Proxy(
         {},
         {
-          get: (_t, prop: string) => driverMock[prop as keyof DriverMock],
+          get: (_t, prop: string) => {
+          // v0.93.0 (WP4c): a list load also says which rows the server confirmed (K7); the driver names its uid.
+          if (prop === "uid") return "test-uid";
+          if (prop === "loadAll") {
+            return (...a: unknown[]) =>
+              (driverMock.loadAll as (...x: unknown[]) => Promise<{ projects: { id: string }[] }>)(...a).then(withConfirmed);
+          }
+          return driverMock[prop as keyof typeof driverMock];
+        },
         },
       );
     }
@@ -79,6 +92,7 @@ vi.mock("@infrastructure/simulation/simulation-cancellation", () => ({
   bumpSimulationGeneration: vi.fn(),
 }));
 
+import { useSessionStore } from "@ui/account/session/session-store";
 import { useCloudSync } from "./use-cloud-sync";
 import { useProjectStore } from "./use-project-store";
 import { useNotificationStore } from "./use-notification-store";
@@ -134,6 +148,8 @@ async function waitForInitialLoad(): Promise<void> {
 }
 
 beforeEach(() => {
+  // v0.93.0 (WP4c): the hook runs for the SETTLED signed-in session (the session store), not a storage mode.
+  useSessionStore.setState({ status: "signedIn", user: { uid: "test-uid", email: null, displayName: null, photoURL: null } });
   localStorage.clear();
   useProjectStore.setState({ projects: [], loadError: false, loadErrors: [] });
   useNotificationStore.setState({ notifications: [] });

@@ -56,6 +56,11 @@ export interface SessionState {
   dialogOpen: boolean;
   /** Interactive sign-ins that settled in this page (the upload offer's "after an interactive sign-in"). */
   interactiveSignIns: number;
+  /**
+   * The last signed-in settle (ACCOUNT-CONTRACT §7.2): whether it was interactive, and this browser's items touched in
+   * this page while signed out, taken just before the settle forgets them. The account phase reads both once.
+   */
+  lastSettle: { interactive: boolean; touched: readonly string[] } | null;
 }
 
 /** The status a page starts in: restoring only with the hint and Firebase (§9.1); otherwise signed out. */
@@ -80,6 +85,7 @@ function initialState(status: AccountStatus): SessionState {
     setupFailed: false,
     dialogOpen: false,
     interactiveSignIns: 0,
+    lastSettle: null,
   };
 }
 

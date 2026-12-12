@@ -21,9 +21,16 @@ import { HolidayList } from "./HolidayList";
 interface CalendarEditorProps {
   calendar: Calendar;
   onUpdate: (calendar: Calendar) => void;
+  /**
+   * v0.93.0 (ACCT26 #11): the Company Holidays editor is account-held. The Calendar page passes `disabled` while a
+   * signed-in user's settings are not ready, with `aria-describedby` naming its one wait line; a project's own calendar
+   * passes nothing and is never greyed. Omitted: enabled, as before.
+   */
+  held?: { disabled: boolean; "aria-describedby"?: string };
 }
 
-export function CalendarEditor({ calendar, onUpdate }: CalendarEditorProps) {
+export function CalendarEditor({ calendar, onUpdate, held }: CalendarEditorProps) {
+  const waiting = held?.disabled ?? false;
   const today = formatDateISO(new Date());
 
   // -- Shared country list (used by HolidayLoader + HolidayList) --------------
@@ -87,7 +94,7 @@ export function CalendarEditor({ calendar, onUpdate }: CalendarEditorProps) {
   return (
     <div className="space-y-4">
       {/* Country holiday loader */}
-      <HolidayLoader calendar={calendar} countries={countries} onUpdate={onUpdate} />
+      <HolidayLoader calendar={calendar} countries={countries} onUpdate={onUpdate} held={held} />
 
       {/* Add holiday form */}
       <div className="flex flex-wrap items-end gap-2">
@@ -98,12 +105,13 @@ export function CalendarEditor({ calendar, onUpdate }: CalendarEditorProps) {
           <input
             id={nameId}
             name="holidayName"
+            {...held}
             type="text"
             maxLength={NAME_MAX_LENGTH}
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="e.g., Lincoln's Birthday"
-            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm w-48 bg-white dark:bg-gray-700 dark:text-gray-100"
+            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm w-48 bg-white dark:bg-gray-700 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </div>
         <div>
@@ -113,12 +121,13 @@ export function CalendarEditor({ calendar, onUpdate }: CalendarEditorProps) {
           <input
             id={localeId}
             name="holidayLocale"
+            {...held}
             type="text"
             maxLength={HOLIDAY_LOCALE_MAX_LENGTH}
             value={newLocale}
             onChange={(e) => setNewLocale(e.target.value)}
             placeholder="e.g., Illinois"
-            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm w-36 bg-white dark:bg-gray-700 dark:text-gray-100"
+            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm w-36 bg-white dark:bg-gray-700 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </div>
         <div>
@@ -128,6 +137,7 @@ export function CalendarEditor({ calendar, onUpdate }: CalendarEditorProps) {
           <input
             id={startId}
             name="holidayStartDate"
+            {...held}
             type="date"
             value={newStartDate}
             onChange={(e) => {
@@ -136,7 +146,7 @@ export function CalendarEditor({ calendar, onUpdate }: CalendarEditorProps) {
                 setNewEndDate(e.target.value);
               }
             }}
-            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm bg-white dark:bg-gray-700 dark:text-gray-100"
+            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm bg-white dark:bg-gray-700 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </div>
         <div>
@@ -146,16 +156,18 @@ export function CalendarEditor({ calendar, onUpdate }: CalendarEditorProps) {
           <input
             id={endId}
             name="holidayEndDate"
+            {...held}
             type="date"
             value={newEndDate}
             min={newStartDate}
             onChange={(e) => setNewEndDate(e.target.value)}
-            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm bg-white dark:bg-gray-700 dark:text-gray-100"
+            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm bg-white dark:bg-gray-700 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </div>
         <button
           onClick={addHoliday}
-          disabled={!newName.trim() || !newStartDate || !newEndDate}
+          aria-describedby={held?.["aria-describedby"]}
+          disabled={waiting || !newName.trim() || !newStartDate || !newEndDate}
           className="px-4 py-2 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Add Holiday
@@ -163,7 +175,7 @@ export function CalendarEditor({ calendar, onUpdate }: CalendarEditorProps) {
       </div>
 
       {/* Holiday list */}
-      <HolidayList calendar={calendar} countries={countries} onUpdate={onUpdate} />
+      <HolidayList calendar={calendar} countries={countries} onUpdate={onUpdate} held={held} />
     </div>
   );
 }

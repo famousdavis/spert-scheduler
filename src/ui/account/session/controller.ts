@@ -33,7 +33,7 @@ import {
   errorCode, notePendingAcceptance, pendingCurrentFor, removeStoredAcceptance, termsCheck, writeOwedRecord,
   writeUserProfiles,
 } from "./terms";
-import { forgetTouched } from "./touched";
+import { forgetTouched, touchedIds } from "./touched";
 
 /**
  * The account session's controller (v0.93.0, ACCT26): ONE owner of signing in and out (ACCOUNT-CONTRACT §6, §8, §9;
@@ -133,6 +133,8 @@ async function settleSignedIn(u: FirebaseUser, interactive: boolean, gen: number
   writeHint(localStorage);
   reason = null;
   lastSettled = u;
+  // §7.2: what this page touched while signed out, kept for this settle's auto-open before it is forgotten.
+  const touched = interactive ? [...touchedIds()] : [];
   forgetTouched();
   if (interactive) notePendingAcceptance(u.uid);
   beginRows(u.uid);
@@ -140,7 +142,9 @@ async function settleSignedIn(u: FirebaseUser, interactive: boolean, gen: number
   claimPendingInvitationsAndNotify(u);
   setSessionStatus("signedIn", sessionUserOf(u));
   const n = useSessionStore.getState().interactiveSignIns;
-  patchSession({ restoreTimedOut: false, interactiveSignIns: interactive ? n + 1 : n });
+  patchSession({
+    restoreTimedOut: false, interactiveSignIns: interactive ? n + 1 : n, lastSettle: { interactive, touched },
+  });
   clearSessionNotices();
   afterSignedInSettle(u);
 }

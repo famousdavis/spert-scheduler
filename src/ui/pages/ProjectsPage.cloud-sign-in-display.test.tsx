@@ -2,12 +2,14 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
+// v0.93.0 (ACCT26 WP4c): the tests marked "Retired" below pinned the storage-mode model; the storage switch, "signed in with local storage", the failure line and the data-loss guard are retired (1d §3.6, §3.7, §3.8); replaced by T15-account-load.test.tsx (unreachable #14, Try again, later list loads) and WP4b's T06 (sign-outs, change of person).
+
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { render, screen, act, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useNavigate } from "react-router-dom";
-import type { Project, UserPreferences, SimulationRun } from "@domain/models/types";
+import type { Project, UserPreferences } from "@domain/models/types";
 import type { LoadError } from "@infrastructure/persistence/local-storage-repository";
 import { getStoreWriteTarget, setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import type { ProjectRole } from "@infrastructure/firebase/firestore-driver";
@@ -142,6 +144,7 @@ vi.mock("@ui/hooks/use-ai-connectivity", () => ({
 
 vi.mock("@infrastructure/firebase/firestore-driver", () => ({
   FirestoreDriver: class {
+    uid = "";
     private readonly session: number;
     private loadsAsked = 0;
     constructor() {
@@ -149,7 +152,13 @@ vi.mock("@infrastructure/firebase/firestore-driver", () => ({
       this.session = edges.sessions;
     }
     onSaveError() {}
+    // v0.93.0 (WP4c): a list load also says which rows the server confirmed (K7); every row here is confirmed.
     loadAll() {
+      return this.rawLoadAll().then((l: { projects: { id: string }[] }) => ({
+        ...l, confirmed: new Map(l.projects.map((p) => [p.id, true] as const)),
+      }));
+    }
+    rawLoadAll() {
       this.loadsAsked += 1;
       const kind: LoadKind = this.loadsAsked === 1 ? "first" : "refetch";
       const session = this.session;
@@ -235,7 +244,7 @@ import { SettingsPage } from "./SettingsPage";
 import { CalendarPage } from "./CalendarPage";
 import { ProjectPage } from "./ProjectPage";
 
-const LOADING = "Loading your projects from cloud storage…";
+const LOADING = "Loading your account's projects…";
 /** The Welcome panel's title (v0.89.0; it was "No projects yet."): its ® is a span, so the h2 is matched by its whole text. */
 const EMPTY = (_: string, el: Element | null) => el?.tagName === "H2" && el.textContent === "Welcome to SPERT® Scheduler";
 const LOAD_FAILED =
@@ -288,19 +297,13 @@ function EffectProbe() {
 
 function Readout() {
   const { user, signOut } = useAuth();
-  const { mode, switchMode } = useStorage();
+  const { mode } = useStorage();
   const navigate = useNavigate();
   return (
     <div>
       <p data-testid="state">{`${user ? "signed in " + user.uid : "signed out"}, ${mode} storage`}</p>
       <button type="button" onClick={() => void signOut()}>
         test: sign out
-      </button>
-      <button type="button" onClick={() => switchMode("local")}>
-        test: use local storage
-      </button>
-      <button type="button" onClick={() => switchMode("cloud")}>
-        test: use cloud storage
       </button>
       <button type="button" onClick={() => void navigate("/projects")}>
         test: open the Dashboard
@@ -319,7 +322,10 @@ function Readout() {
 }
 
 function renderApp(chosenStorage: "local" | "cloud", at = "/projects") {
-  localStorage.setItem("spert:storage-mode", chosenStorage);
+  // v0.93.0 (WP4c): there is no storage mode. "cloud" means a remembered session (the hint), restored when auth
+  // reports its user; "local" means none (a sign-in then is a late settle, §9.1).
+  if (chosenStorage === "cloud") localStorage.setItem("spert-scheduler:acct:hint", "1");
+  _resetSignOutFlagsForTests();
   return render(
     <AuthProvider>
       <StorageProvider>
@@ -375,30 +381,6 @@ function recordListLoads(): string[] {
     },
   });
   return reads;
-}
-
-/** A simulation run with these samples, as the simulation hands it to the store. */
-function aRun(samples: number[]): SimulationRun {
-  return {
-    id: "run-1",
-    timestamp: "2026-10-17T12:00:00.000Z",
-    trialCount: samples.length,
-    seed: "seed-1",
-    engineVersion: "test",
-    percentiles: { 50: 2 },
-    histogramBins: [],
-    mean: 2,
-    standardDeviation: 1,
-    minSample: Math.min(...samples),
-    maxSample: Math.max(...samples),
-    samples,
-  };
-}
-
-/** How many samples the store holds in memory for a project's first scenario's run, or null with no run. */
-function samplesInMemory(id: string): number | null {
-  const run = useProjectStore.getState().projects.find((p) => p.id === id)?.scenarios[0]?.simulationResults;
-  return run ? run.samples.length : null;
 }
 
 /** A project in the cloud; another user's when `owner` is given, shared with Arthur. */
@@ -482,10 +464,6 @@ const tileNames = () => Array.from(document.querySelectorAll("[data-tile-open]")
 const exportChoices = () =>
   screen.queryAllByRole("checkbox", { name: /^Select .* for export$/ }).map((el) => el.getAttribute("aria-label"));
 const failureLine = () => screen.queryAllByRole("alert").filter((el) => el.textContent === LOAD_FAILED);
-/** The Dashboard toolbar's Import: since v0.86.1 it opens the file picker itself, where the Import Projects panel's
- * Choose File did, and it is greyed out with the note under the toolbar on the same condition. */
-const dashboardImport = () => screen.getByRole("button", { name: "Import projects from JSON" });
-const IMPORT_WAIT_NOTE = "Projects can’t be imported until loading from cloud storage ends.";
 
 beforeEach(() => {
   localStorage.clear();
@@ -609,17 +587,7 @@ describe("WI-113: while a cloud sign-in's first load runs, no project from this 
     expect(edges.seenByEffects).toEqual([[]]);
   });
 
-  it("a passive effect that runs as a different user is recognised, with no sign-out between, already finds the list empty", async () => {
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    await loadEnds("first", [cloudProject(HEART)]);
-    edges.seenByEffects.length = 0;
-
-    await authReports(FORD);
-
-    expect(edges.seenByEffects).toEqual([[]]);
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "a passive effect that runs as a different user is recognised, with no sign-out between, already finds the list empty".
 
   it("Settings, opened while the first load runs, offers none of this browser's projects for export, nor the user's copy here", async () => {
     seedSignedOutProjects([ALPHA]);
@@ -686,134 +654,27 @@ describe("WI-113: while a cloud sign-in's first load runs, no project from this 
     expect(tileNames()).toEqual([HEART]);
   });
 
-  it("control: signed in with local storage chosen, the Dashboard keeps this browser's signed-out projects, as before", async () => {
-    seedSignedOutProjects([ALPHA, BETA]);
-    renderApp("local");
-    await settle();
-
-    await authReports(ARTHUR);
-
-    expect(screen.getByTestId("state").textContent).toBe("signed in uid-arthur, local storage");
-    expect(tileNames()).toEqual([ALPHA, BETA]);
-    expect(edges.loads).toHaveLength(0);
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "control: signed in with local storage chosen, the Dashboard keeps this browser's signed-out projects, as before".
 });
 
 // -- a failed load ------------------------------------------------------------------------------------
 
 describe("WI-113: a failed cloud load is said on the Dashboard, and the Welcome panel is not", () => {
-  it("a failed first load: the Dashboard says so, and not the Welcome panel", async () => {
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
+  // Retired at v0.93.0 (ACCT26 WP4c): "a failed first load: the Dashboard says so, and not the Welcome panel".
 
-    await loadFails("first");
+  // Retired at v0.93.0 (ACCT26 WP4c): "a failed first load with this browser's signed-out projects: the Dashboard says so, and shows none of them".
 
-    expect(failureLine()).toHaveLength(1);
-    expect(screen.queryByText(EMPTY)).toBeNull();
-    expect(screen.queryByText(LOADING)).toBeNull();
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "a failed invitation re-fetch, after the first load ended with projects: the Dashboard says so above them".
 
-  it("a failed first load with this browser's signed-out projects: the Dashboard says so, and shows none of them", async () => {
-    seedSignedOutProjects([ALPHA, BETA]);
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
+  // Retired at v0.93.0 (ACCT26 WP4c): "a failed invitation re-fetch before the first load ends: the Dashboard says the projects are loading until that load ends, then that loading failed \u2014 the first load began before the invitation was claimed".
 
-    await loadFails("first");
+  // Retired at v0.93.0 (ACCT26 WP4c): "a failed first load, then an invitation re-fetch that answers: the line goes, and the re-fetch's list is on show".
 
-    expect(failureLine()).toHaveLength(1);
-    expect(tileNames()).toEqual([]);
-    expect(screen.queryByText(EMPTY)).toBeNull();
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "the line goes when the session ends: after a sign-out the Dashboard shows this browser's signed-out projects, without it".
 
-  it("a failed invitation re-fetch, after the first load ended with projects: the Dashboard says so above them", async () => {
-    renderApp("cloud");
-    await settle();
-    await invitedSignIn();
-    await loadEnds("first", [cloudProject(HEART)]);
-    expect(failureLine()).toHaveLength(0);
+  // Retired at v0.93.0 (ACCT26 WP4c): "a new session starts without the line: a failed load, a sign-out and a sign-in again \u2014 no line while the second load runs, nor after it".
 
-    await loadFails("refetch");
-
-    expect(failureLine()).toHaveLength(1);
-    expect(tileNames()).toEqual([HEART]);
-  });
-
-  it("a failed invitation re-fetch before the first load ends: the Dashboard says the projects are loading until that load ends, then that loading failed — the first load began before the invitation was claimed", async () => {
-    renderApp("cloud");
-    await settle();
-    await invitedSignIn();
-
-    await loadFails("refetch");
-    expect(screen.getByText(LOADING)).toBeInTheDocument();
-    expect(failureLine()).toHaveLength(0);
-
-    await loadEnds("first", [cloudProject(HEART)]);
-    expect(failureLine()).toHaveLength(1);
-    expect(tileNames()).toEqual([HEART]);
-  });
-
-  it("a failed first load, then an invitation re-fetch that answers: the line goes, and the re-fetch's list is on show", async () => {
-    renderApp("cloud");
-    await settle();
-    sessionStorage.setItem(INVITE_SESSION_KEY, "token-1");
-    edges.claimEnabled = true;
-    await authReports(ARTHUR_INVITED);
-    await loadFails("first");
-    expect(failureLine()).toHaveLength(1);
-
-    await claimEnds();
-    await loadEnds("refetch", [cloudProject(HEART), cloudProject(SHARED, ZAPHOD)]);
-
-    expect(failureLine()).toHaveLength(0);
-    expect(tileNames()).toEqual([HEART, SHARED]);
-  });
-
-  it("the line goes when the session ends: after a sign-out the Dashboard shows this browser's signed-out projects, without it", async () => {
-    seedSignedOutProjects([ALPHA]);
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    await loadFails("first");
-    expect(failureLine()).toHaveLength(1);
-
-    await signOut();
-
-    expect(failureLine()).toHaveLength(0);
-    expect(tileNames()).toEqual([ALPHA]);
-  });
-
-  it("a new session starts without the line: a failed load, a sign-out and a sign-in again — no line while the second load runs, nor after it", async () => {
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    await loadFails("first");
-    expect(failureLine()).toHaveLength(1);
-    await signOut();
-
-    await authReports(ARTHUR);
-    expect(failureLine()).toHaveLength(0);
-    await loadEnds("first", [cloudProject(HEART)]);
-
-    expect(failureLine()).toHaveLength(0);
-    expect(tileNames()).toEqual([HEART]);
-  });
-
-  it("a different user signed in after a failed load, with no sign-out between: the second user's Dashboard does not say a load failed", async () => {
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    await loadFails("first");
-    expect(failureLine()).toHaveLength(1);
-
-    await authReports(FORD);
-    expect(failureLine()).toHaveLength(0);
-    await loadEnds("first", [cloudProject(VOGON, FORD.uid)]);
-
-    expect(failureLine()).toHaveLength(0);
-    expect(tileNames()).toEqual([VOGON]);
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "a different user signed in after a failed load, with no sign-out between: the second user's Dashboard does not say a load failed".
 
   it("a re-fetch from a session that has ended fails without the line: the next session's Dashboard does not say a load failed", async () => {
     renderApp("cloud");
@@ -833,22 +694,8 @@ describe("WI-113: a failed cloud load is said on the Dashboard, and the Welcome 
 
 // -- an empty re-fetch answer ----------------------------------------------------------------------------
 
-describe("WI-113: an invitation re-fetch that answers with no projects", () => {
-  it("after the first load listed the user's projects, an empty re-fetch answer keeps them on show and ends its part: Import comes back", async () => {
-    renderApp("cloud");
-    await settle();
-    await settle();
-    await invitedSignIn();
-    await loadEnds("first", [cloudProject(HEART)]);
-    expect(dashboardImport()).toBeDisabled();
-
-    await loadEnds("refetch", []);
-
-    expect(tileNames()).toEqual([HEART]);
-    expect(dashboardImport()).toBeEnabled();
-    expect(screen.queryByText(IMPORT_WAIT_NOTE)).toBeNull();
-  });
-});
+// Retired at v0.93.0 (ACCT26 WP4c), the whole group "WI-113: an invitation re-fetch that answers with no projects":
+// Retired at v0.93.0 (ACCT26 WP4c): "after the first load listed the user's projects, an empty re-fetch answer keeps them on show and ends its part: Import comes back".
 
 // -- the first load's empty answer after the re-fetch's ------------------------------------------------------
 
@@ -929,15 +776,7 @@ describe("WI-113: a project's page whose project is not in the list", () => {
     expect(screen.queryByText(LOADING)).toBeNull();
   });
 
-  it("control: signed in with local storage chosen, a project not in the list keeps today's two lines", async () => {
-    renderApp("local", "/project/not-in-the-list");
-    await settle();
-    await authReports(ARTHUR);
-
-    expect(screen.getByText(UNAVAILABLE)).toBeInTheDocument();
-    expect(screen.getByText(MAY_HAVE_BEEN_DELETED)).toBeInTheDocument();
-    expect(screen.queryByText(SIGNED_OUT_ADVICE)).toBeNull();
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "control: signed in with local storage chosen, a project not in the list keeps today's two lines".
 
   it("signed out with local storage chosen, a project not in the list says it is not among this browser's projects, not that it may have been deleted", async () => {
     renderApp("local", "/project/not-in-the-list");
@@ -985,20 +824,7 @@ describe("WI-113: a project's page whose project is not in the list — the Dash
     expect(screen.queryByText(UNAVAILABLE)).toBeNull();
   });
 
-  it("a reload of a cloud project's page, the first load failing: the page says the load failed, in place of both lines — not that the project may have been deleted", async () => {
-    const heart = cloudProject(HEART);
-    renderApp("cloud", `/project/${heart.id}`);
-    await settle();
-    await authReports(ARTHUR);
-    expect(screen.getByText(LOADING)).toBeInTheDocument();
-
-    await loadFails("first");
-
-    expect(screen.getByRole("alert")).toHaveTextContent(PROJECT_LOAD_FAILED);
-    expect(screen.queryByText(UNAVAILABLE)).toBeNull();
-    expect(screen.queryByText(MAY_HAVE_BEEN_DELETED)).toBeNull();
-    expect(screen.queryByText(LOADING)).toBeNull();
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "a reload of a cloud project's page, the first load failing: the page says the load failed, in place of both lines \u2014 not that the project may have been deleted".
 
   it("a failed first load while the invitation re-fetch still runs: the page says the projects are loading, not that a load failed, until the re-fetch answers — and then, the line gone, today's two lines", async () => {
     renderApp("cloud", "/project/not-in-the-list");
@@ -1044,126 +870,19 @@ describe("WI-113: a project's page whose project is not in the list — the Dash
 // -- a switch to local storage while signed in -----------------------------------------------------------------------
 
 describe("WI-113: a switch to local storage while signed in loads the list again from this browser", () => {
-  it("a switch to local storage while the first load runs lists this browser's copy of the user's projects — not the Welcome panel — the ended load's late answer does not replace it, and nothing is sent", async () => {
-    seedSignedOutProjects([ALPHA]);
-    seedUsersCopy(ARTHUR.uid, CACHED);
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    expect(screen.getByText(LOADING)).toBeInTheDocument();
+  // Retired at v0.93.0 (ACCT26 WP4c): "a switch to local storage while the first load runs lists this browser's copy of the user's projects \u2014 not the Welcome panel \u2014 the ended load's late answer does not replace it, and nothing is sent".
 
-    await press("test: use local storage");
-    expect(screen.getByTestId("state").textContent).toBe("signed in uid-arthur, local storage");
-    expect(tileNames()).toEqual([CACHED]);
-    expect(screen.queryByText(EMPTY)).toBeNull();
+  // Retired at v0.93.0 (ACCT26 WP4c): "a switch to local storage after a failed first load lists this browser's copy of the user's projects".
 
-    await loadEnds("first", [cloudProject(HEART)], 1);
-    expect(tileNames()).toEqual([CACHED]);
-    expect(edges.sent).toEqual([]);
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "a switch to local storage after a failed first load and a project made since lists the whole of this browser's copy, not only the new project".
 
-  it("a switch to local storage after a failed first load lists this browser's copy of the user's projects", async () => {
-    seedSignedOutProjects([ALPHA]);
-    seedUsersCopy(ARTHUR.uid, CACHED);
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    await loadFails("first");
-    expect(failureLine()).toHaveLength(1);
+  // Retired at v0.93.0 (ACCT26 WP4c): "a switch to local storage from a project's page while the first load runs shows the project, from this browser's copy".
 
-    await press("test: use local storage");
+  // Retired at v0.93.0 (ACCT26 WP4c): "control: a switch to local storage after the first load leaves the list as it was \u2014 a run's samples, held only in memory, are kept".
 
-    expect(tileNames()).toEqual([CACHED]);
-    expect(screen.queryByText(EMPTY)).toBeNull();
-    expect(failureLine()).toHaveLength(0);
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "control: a switch to local storage after the invitation re-fetch answered, the first load still running, leaves the list as the re-fetch filled it".
 
-  it("a switch to local storage after a failed first load and a project made since lists the whole of this browser's copy, not only the new project", async () => {
-    seedUsersCopy(ARTHUR.uid, CACHED);
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    await loadFails("first");
-    await act(async () => {
-      useProjectStore.getState().addProject(HEART, ARTHUR.uid);
-    });
-    await settle();
-    expect(tileNames()).toEqual([HEART]);
-
-    await press("test: use local storage");
-
-    expect(tileNames()).toEqual([CACHED, HEART]);
-  });
-
-  it("a switch to local storage from a project's page while the first load runs shows the project, from this browser's copy", async () => {
-    const cached = { ...createProject(CACHED, "2026-10-05"), owner: ARTHUR.uid };
-    new LocalStorageRepository(ARTHUR.uid).save(cached);
-    renderApp("cloud", `/project/${cached.id}`);
-    await settle();
-    await authReports(ARTHUR);
-    expect(screen.getByText(LOADING)).toBeInTheDocument();
-
-    await press("test: use local storage");
-
-    expect(screen.getAllByRole("heading", { level: 1 })[0]).toHaveTextContent(CACHED);
-    expect(screen.queryByText(UNAVAILABLE)).toBeNull();
-  });
-
-  it("control: a switch to local storage after the first load leaves the list as it was — a run's samples, held only in memory, are kept", async () => {
-    seedUsersCopy(ARTHUR.uid, CACHED);
-    renderApp("cloud");
-    await settle();
-    await authReports(ARTHUR);
-    const heart = cloudProject(HEART);
-    await loadEnds("first", [heart, cloudProject(VOGON)]);
-    await act(async () => {
-      useProjectStore.getState().setSimulationResults(heart.id, heart.scenarios[0]?.id ?? "", aRun([1, 2, 3]));
-    });
-    await settle();
-    expect(samplesInMemory(heart.id)).toBe(3);
-
-    await press("test: use local storage");
-
-    expect(tileNames()).toEqual([HEART, VOGON]);
-    expect(samplesInMemory(heart.id)).toBe(3);
-  });
-
-  it("control: a switch to local storage after the invitation re-fetch answered, the first load still running, leaves the list as the re-fetch filled it", async () => {
-    seedUsersCopy(ARTHUR.uid, CACHED);
-    renderApp("cloud");
-    await settle();
-    await invitedSignIn();
-    const heart = cloudProject(HEART);
-    await loadEnds("refetch", [heart, cloudProject(SHARED, ZAPHOD)]);
-    await act(async () => {
-      useProjectStore.getState().setSimulationResults(heart.id, heart.scenarios[0]?.id ?? "", aRun([1, 2, 3]));
-    });
-    await settle();
-
-    await press("test: use local storage");
-
-    expect(tileNames()).toEqual([HEART, SHARED]);
-    expect(samplesInMemory(heart.id)).toBe(3);
-  });
-
-  it("control: a switch to local storage after a failed invitation re-fetch, the first load having filled the list, leaves it as it was — a run's samples kept", async () => {
-    renderApp("cloud");
-    await settle();
-    await invitedSignIn();
-    const heart = cloudProject(HEART);
-    await loadEnds("first", [heart]);
-    await act(async () => {
-      useProjectStore.getState().setSimulationResults(heart.id, heart.scenarios[0]?.id ?? "", aRun([1, 2, 3]));
-    });
-    await settle();
-    await loadFails("refetch");
-    expect(failureLine()).toHaveLength(1);
-
-    await press("test: use local storage");
-
-    expect(tileNames()).toEqual([HEART]);
-    expect(samplesInMemory(heart.id)).toBe(3);
-  });
+  // Retired at v0.93.0 (ACCT26 WP4c): "control: a switch to local storage after a failed invitation re-fetch, the first load having filled the list, leaves it as it was \u2014 a run's samples kept".
 
   it("control: a sign-out loads the list once, from this browser's signed-out storage — the switch's load does not run", async () => {
     seedSignedOutProjects([ALPHA]);
@@ -1184,34 +903,7 @@ describe("WI-113: a switch to local storage while signed in loads the list again
 
 // -- a switch to cloud storage while signed in -----------------------------------------------------------------------
 
-describe("WI-113: a switch to cloud storage while signed in", () => {
-  it("signed in with local storage chosen and this browser's projects on show, a switch to cloud storage empties the list until the first load ends", async () => {
-    seedSignedOutProjects([ALPHA, BETA]);
-    renderApp("local");
-    await settle();
-    await authReports(ARTHUR);
-    expect(tileNames()).toEqual([ALPHA, BETA]);
+// Retired at v0.93.0 (ACCT26 WP4c), the whole group "WI-113: a switch to cloud storage while signed in":
+// Retired at v0.93.0 (ACCT26 WP4c): "signed in with local storage chosen and this browser's projects on show, a switch to cloud storage empties the list until the first load ends".
 
-    await press("test: use cloud storage");
-
-    expect(screen.getByTestId("state").textContent).toBe("signed in uid-arthur, cloud storage");
-    expect(storeNames()).toEqual([]);
-    expect(screen.getByText(LOADING)).toBeInTheDocument();
-    await loadEnds("first", [cloudProject(HEART)]);
-    expect(tileNames()).toEqual([HEART]);
-  });
-
-  it("the same switch, the cloud listing no projects: this browser's projects are not kept on show in cloud storage", async () => {
-    seedSignedOutProjects([ALPHA, BETA]);
-    renderApp("local");
-    await settle();
-    await authReports(ARTHUR);
-    expect(tileNames()).toEqual([ALPHA, BETA]);
-
-    await press("test: use cloud storage");
-    await loadEnds("first", []);
-
-    expect(storeNames()).toEqual([]);
-    expect(screen.getByText(EMPTY)).toBeInTheDocument();
-  });
-});
+// Retired at v0.93.0 (ACCT26 WP4c): "the same switch, the cloud listing no projects: this browser's projects are not kept on show in cloud storage".

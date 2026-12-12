@@ -43,7 +43,8 @@ import { sampleAddedSentence, SAMPLE_LOADED_TOAST } from "@ui/helpers/sample-wor
 import { useCloudCreateBlocked, isCloudCreateBlocked } from "@ui/hooks/use-cloud-create-blocked";
 import { getCloudSyncDriver } from "@ui/hooks/use-cloud-sync";
 import { describeUnloadableDelete } from "@ui/helpers/unloadable-recovery";
-import { CLOUD_LOADING_LINE, CLOUD_LOAD_FAILED_LINE } from "@ui/helpers/cloud-load-words";
+import { CLOUD_LOADING_LINE } from "@ui/helpers/cloud-load-words";
+import { AccountUnreachableBody } from "@ui/account/AccountSurfaces";
 import {
   describedByWhile,
   CLOUD_CREATE_CONTROLS_NOTE,
@@ -165,7 +166,10 @@ export function ProjectsPage() {
   // ⚠️ One window it cannot see: AuthProvider marks auth resolved BEFORE it publishes the user (the
   // profile writes and the ToS check sit between), and in that window a cloud user is
   // indistinguishable from a signed-out one. That window is left as it is (owner ruling, 2026-10-16).
-  const cloudLoadPending = !storageReady || (mode === "cloud" && !cloudDataLoaded);
+  // v0.93.0 (contract §9.4; 1d §3.6): signed in, the account's first load `unreachable` — the framed error (#14) with
+  // "Try again" in place of the list, which stays empty; the create controls stay greyed by the gate.
+  const accountUnreachable = mode === "cloud" && cloudLoadFailed;
+  const cloudLoadPending = !accountUnreachable && (!storageReady || (mode === "cloud" && !cloudDataLoaded));
 
   // WI-112: while the first cloud load runs, a project created here would never reach the cloud, so
   // every control that creates one is greyed out and described by one note under the header.
@@ -564,14 +568,6 @@ export function ProjectsPage() {
         </p>
       )}
 
-      {cloudLoadFailed && !cloudLoadPending && (
-        // WI-113: a load of this session failed (owner ruling, 2026-10-16) — said once no cloud load is pending, so
-        // that it never stands beside the loading line. With it, an empty list says nothing more — not "No projects
-        // yet." (below).
-        <p role="alert" className="sf-below text-sm text-amber-700 dark:text-amber-300">
-          {CLOUD_LOAD_FAILED_LINE}
-        </p>
-      )}
 
       {importFlow.importState.step !== "idle" && (
         <div className="sf-below">
@@ -695,7 +691,13 @@ export function ProjectsPage() {
             </div>
           );
         }
-        if (projects.length === 0 && cloudLoadFailed) return null;
+        if (accountUnreachable) {
+          return (
+            <div className="sf-below">
+              <AccountUnreachableBody />
+            </div>
+          );
+        }
         if (projects.length === 0) {
           return (
             // The Welcome panel (v0.89.0, contract §3 and §7; stylesheet v3's `.sf-empty`, 16 px below the heading row and

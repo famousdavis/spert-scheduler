@@ -12,9 +12,7 @@ import { useSessionStore } from "@ui/account/session/session-store";
  * - `mode` is `"cloud"` iff a person is signed in and settled, else `"local"`;
  * - `storageReady` is "not restoring".
  *
- * ⚠️ `persistedMode` and `switchMode` are RETIRED (the storage-mode choice is gone): kept only so the callers WP4c
- * removes still compile — `StorageLoginModal.tsx`, `StorageModeSection.tsx` and `use-storage-mode-switch.ts`.
- * `persistedMode` reads `mode`; `switchMode` does nothing.
+ * The storage-mode choice is gone: `persistedMode` and `switchMode` were removed with their callers (WP4c).
  */
 
 export type StorageMode = "local" | "cloud";
@@ -23,13 +21,7 @@ interface StorageContextValue {
   mode: StorageMode;
   isCloudAvailable: boolean;
   storageReady: boolean;
-  /** @deprecated retired at v0.93.0 (reads `mode`); removed with its callers by WP4c. */
-  persistedMode: StorageMode;
-  /** @deprecated retired at v0.93.0 (does nothing); removed with its callers by WP4c. */
-  switchMode: (mode: StorageMode) => void;
 }
-
-const switchMode = (): void => {};
 
 /** Kept so the provider tree compiles unchanged; the session lives in `AccountProvider`. */
 export function StorageProvider({ children }: { children: ReactNode }) {
@@ -42,6 +34,6 @@ export function useStorage(): StorageContextValue {
   const restoring = useSessionStore((s) => s.status === "restoring");
   return useMemo(() => {
     const mode: StorageMode = signedIn ? "cloud" : "local";
-    return { mode, isCloudAvailable: isFirebaseAvailable, storageReady: !restoring, persistedMode: mode, switchMode };
+    return { mode, isCloudAvailable: isFirebaseAvailable, storageReady: !restoring };
   }, [signedIn, restoring]);
 }

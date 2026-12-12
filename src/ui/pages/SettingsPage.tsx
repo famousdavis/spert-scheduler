@@ -11,7 +11,6 @@ import { ImportSection } from "@ui/components/ImportSection";
 import { ActivityImportSection } from "@ui/components/ActivityImportSection";
 import { PreferencesSection } from "@ui/components/PreferencesSection";
 import { LocalStorageSection } from "@ui/components/LocalStorageSection";
-import { StorageModeSection } from "@ui/components/StorageModeSection";
 import { ScheduleExportSection } from "@ui/components/ScheduleExportSection";
 import { NotificationsSection } from "@ui/components/NotificationsSection";
 import { useCloudCreateBlocked, isCloudCreateBlocked } from "@ui/hooks/use-cloud-create-blocked";
@@ -47,7 +46,6 @@ export function SettingsPage() {
       <PreferencesSection />
       <LocalStorageSection />
       <NotificationsSection />
-      <StorageModeSection />
       <ExportSection projects={projects} />
       <ScheduleExportSection projects={projects} />
       <ImportSection projects={projects} />
