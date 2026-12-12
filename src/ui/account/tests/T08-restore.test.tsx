@@ -29,7 +29,7 @@ import { useProjectStore } from "@ui/hooks/use-project-store";
 import { getStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import { AccountProvider, RESTORE_TIMEOUT_MS } from "../AccountProvider";
 import { _resetBootLoadForTests, liveUid, readFirstReport, readPendingAcceptance, runBootPhase, writePendingAcceptance } from "../core/boot";
-import { HINT_KEY, TOS_ACCEPTED_KEY, projectKey } from "../core/keys";
+import { TOS_ACCEPTED_KEY, projectKey } from "../core/keys";
 import { continueWithoutSigningIn } from "../session/controller";
 import { useSessionStore } from "../session/session-store";
 import { useAccountNoticesStore } from "../session/notices";
@@ -59,9 +59,8 @@ async function mount(): Promise<void> {
 
 /** A browser with its own project and the hint: a session lives here. */
 function browserWithHint(): void {
-  newPage({ status: "restoring", listen: false });
+  newPage({ hint: true, listen: false });
   put(localStorage, "local", makeProject("Browser plan", 1));
-  localStorage.setItem(HINT_KEY, "1");
 }
 
 /** The release load: the boot record is written by THIS load, from a v0.92 cloud-mode, signed-in browser. */

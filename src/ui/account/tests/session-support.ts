@@ -39,8 +39,11 @@ export const B: FakeUser = fakeUser("uid-b", "Bob Baker");
 
 let unsubscribe: (() => void) | null = null;
 
-/** A new page: the fakes, the stores, the session, the boot's page-load memory, localStorage and sessionStorage. */
-export function newPage(opts: { status?: AccountStatus; listen?: boolean } = {}): void {
+/**
+ * A new page: the fakes, the stores, the session, the boot's page-load memory, localStorage and sessionStorage. With
+ * `hint`, the hint is stored first and the page's status comes from it, as a load computes it.
+ */
+export function newPage(opts: { status?: AccountStatus; listen?: boolean; hint?: boolean } = {}): void {
   unsubscribe?.();
   unsubscribe = null;
   localStorage.clear();
@@ -49,7 +52,8 @@ export function newPage(opts: { status?: AccountStatus; listen?: boolean } = {})
   _resetBootLoadForTests();
   useProjectStore.getState().clearAllData();
   usePreferencesStore.getState().clearInMemory();
-  resetAccountSessionForTests(opts.status ?? "signedOut");
+  if (opts.hint) localStorage.setItem(HINT_KEY, "1");
+  resetAccountSessionForTests(opts.hint ? undefined : (opts.status ?? "signedOut"));
   setCollectionNavigator((p) => log.push(`nav:${p}`));
   registerAiDrain({
     stop: () => {
