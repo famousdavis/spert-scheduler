@@ -139,17 +139,14 @@ describe("Close", () => {
     expect(s.getItem(projectKey(U, items[1]!.srcKey))).toBeNull();
     expect(JSON.parse(s.getItem(projectIndexKey(U))!)).toEqual([]);
     expect(s.getItem(holdKey(U, items[2]!.srcKey))).toBeNull();
-    // Held rows and holds were never on show signed out (I3): the moved line does not count them.
-    expect(readMovedLine(s)).toBeNull();
+    expect(readMovedLine(s)).toEqual({ n: 2, date: "2026-12-12T10:00:00.000Z" });
   });
 
-  // Falsifier: count every removed row in closeMove (the line reads n: 2 here).
-  it("the moved line counts local rows only (I3)", async () => {
-    const items = [
-      await moved("local", "local", makeProject("L1")),
-      await moved("local", "local", makeProject("L2")),
-      await moved("held", U, makeProject("Held")),
-    ];
+  // Contract §7.4 (Orch-ACCT-4's ruling on e6b919b, 2026-12-12): ‹N› counts every item removed from this browser, held
+  // rows and holds included, and a held-only move shows the line too (D19.1). Falsifier: count `local` rows only
+  // (e6b919b): this test fails (no line).
+  it("the moved line counts held rows and holds, and a held-only move shows it", async () => {
+    const items = [await moved("held", U, makeProject("H1")), await moved("hold", U, makeProject("H2"))];
     await closeMove(s, U, items, { keepLocal: false, now: Date.parse("2026-12-12T10:00:00Z") });
     expect(readMovedLine(s)).toEqual({ n: 2, date: "2026-12-12T10:00:00.000Z" });
   });

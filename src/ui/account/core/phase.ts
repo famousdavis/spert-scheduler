@@ -207,7 +207,7 @@ async function resolveRecords(ctx: Ctx, out: PhaseResult): Promise<void> {
     if (item && (await fingerprint(item, ctx.crypto)) === r.rec.fp) {
       removeBrowserItem(ctx.storage, ctx.uid, r.src, r.srcKey);
       out.removed.push(itemKey);
-      if (r.src === "local") movedOut++; // the moved line counts `local` rows only (I3; see closeMove)
+      movedOut++;
     }
     dropRecord(ctx.storage, ctx.uid, r.src, r.srcKey);
   }

@@ -178,8 +178,7 @@ export interface CloseResult {
  * The result screen's Close (§3.5 "At Close"; contract §7.4). For each moved item: with `keepLocal`, a `local` row is
  * kept (its record `kept`); every other moved row (and every `local` row without it) goes on a fingerprint match and
  * its record goes; on a mismatch the record goes and the item stays, a candidate again. A held row or a hold is never
- * kept. When a `local` row was removed, the moved line is added to (`addMovedLine`), dated `now`; held rows and holds
- * never count (I3).
+ * kept. When anything was removed, the moved line is added to (`addMovedLine`), dated `now`.
  */
 export async function closeMove(
   storage: Storage,
@@ -199,10 +198,7 @@ export async function closeMove(
     dropRecord(storage, uid, m.src, m.srcKey);
     (gone ? out.removed : out.left).push(m);
   }
-  // The moved line counts only `local` rows: a held row or a hold was never on show signed out (I3), so the next
-  // person on this browser is never told about it (Pilot-ACCT-SCH4's narrowing of the contract's "any item", §7.4 P3).
-  const movedLocal = out.removed.filter((m) => m.src === "local").length;
-  if (movedLocal > 0) addMovedLine(storage, movedLocal, opts.now);
+  if (out.removed.length > 0) addMovedLine(storage, out.removed.length, opts.now);
   return out;
 }
 
