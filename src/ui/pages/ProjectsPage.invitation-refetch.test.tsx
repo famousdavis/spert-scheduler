@@ -140,6 +140,7 @@ vi.mock("@infrastructure/firebase/firebase", () => ({
 
 vi.mock("@infrastructure/firebase/firestore-driver", () => ({
   FirestoreDriver: class {
+    uid = "";
     private readonly session: number;
     private loadsAsked = 0;
     constructor() {
@@ -147,7 +148,13 @@ vi.mock("@infrastructure/firebase/firestore-driver", () => ({
       this.session = edges.sessions;
     }
     onSaveError() {}
+    // v0.93.0 (WP4c): a list load also says which rows the server confirmed (K7); every row here is confirmed.
     loadAll() {
+      return this.rawLoadAll().then((l: { projects: { id: string }[] }) => ({
+        ...l, confirmed: new Map(l.projects.map((p) => [p.id, true] as const)),
+      }));
+    }
+    rawLoadAll() {
       this.loadsAsked += 1;
       const kind: LoadKind = this.loadsAsked === 1 ? "first" : "refetch";
       const session = this.session;
@@ -232,10 +239,10 @@ import { createProject } from "@app/api/project-service";
 import { serializeExport } from "@app/api/export-import-service";
 import { ProjectsPage } from "./ProjectsPage";
 
-const LOADING = "Loading your projects from cloud storage…";
+const LOADING = "Loading your account's projects…";
 /** The Welcome panel's title (v0.89.0; it was "No projects yet."): its ® is a span, so the h2 is matched by its whole text. */
 const EMPTY = (_: string, el: Element | null) => el?.tagName === "H2" && el.textContent === "Welcome to SPERT® Scheduler";
-const IMPORT_WAIT_NOTE = "Projects can’t be imported until loading from cloud storage ends.";
+const IMPORT_WAIT_NOTE = "Projects can't be imported until your account's projects load.";
 const PICK_AGAIN = "Choose the file again when loading has ended.";
 const IMPORT_REFUSED = "Cloud data is still loading. Please wait and try again.";
 const LOAD_FAILED = "Scheduler couldn’t finish loading from cloud storage, so some projects may be missing here. Reload the page to try again.";
@@ -264,22 +271,22 @@ function CloudSync() {
 
 function Readout() {
   const { user, signOut } = useAuth();
-  const { mode, switchMode } = useStorage();
+  const { mode } = useStorage();
   return (
     <div>
       <p data-testid="state">{`${user ? "signed in" : "signed out"}, ${mode} storage`}</p>
       <button type="button" onClick={() => void signOut()}>
         test: sign out
       </button>
-      <button type="button" onClick={() => switchMode("local")}>
-        test: use local storage
-      </button>
     </div>
   );
 }
 
 function renderApp(chosenStorage: "local" | "cloud" = "cloud") {
-  localStorage.setItem("spert:storage-mode", chosenStorage);
+  // v0.93.0 (WP4c): there is no storage mode. "cloud" means a remembered session (the hint), restored when auth
+  // reports its user; "local" means none (a sign-in then is a late settle, §9.1).
+  if (chosenStorage === "cloud") localStorage.setItem("spert-scheduler:acct:hint", "1");
+  _resetSignOutFlagsForTests();
   return render(
     <AuthProvider>
       <StorageProvider>

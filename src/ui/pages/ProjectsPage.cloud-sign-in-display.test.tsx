@@ -142,6 +142,7 @@ vi.mock("@ui/hooks/use-ai-connectivity", () => ({
 
 vi.mock("@infrastructure/firebase/firestore-driver", () => ({
   FirestoreDriver: class {
+    uid = "";
     private readonly session: number;
     private loadsAsked = 0;
     constructor() {
@@ -149,7 +150,13 @@ vi.mock("@infrastructure/firebase/firestore-driver", () => ({
       this.session = edges.sessions;
     }
     onSaveError() {}
+    // v0.93.0 (WP4c): a list load also says which rows the server confirmed (K7); every row here is confirmed.
     loadAll() {
+      return this.rawLoadAll().then((l: { projects: { id: string }[] }) => ({
+        ...l, confirmed: new Map(l.projects.map((p) => [p.id, true] as const)),
+      }));
+    }
+    rawLoadAll() {
       this.loadsAsked += 1;
       const kind: LoadKind = this.loadsAsked === 1 ? "first" : "refetch";
       const session = this.session;
@@ -235,7 +242,7 @@ import { SettingsPage } from "./SettingsPage";
 import { CalendarPage } from "./CalendarPage";
 import { ProjectPage } from "./ProjectPage";
 
-const LOADING = "Loading your projects from cloud storage…";
+const LOADING = "Loading your account's projects…";
 /** The Welcome panel's title (v0.89.0; it was "No projects yet."): its ® is a span, so the h2 is matched by its whole text. */
 const EMPTY = (_: string, el: Element | null) => el?.tagName === "H2" && el.textContent === "Welcome to SPERT® Scheduler";
 const LOAD_FAILED =
@@ -288,19 +295,13 @@ function EffectProbe() {
 
 function Readout() {
   const { user, signOut } = useAuth();
-  const { mode, switchMode } = useStorage();
+  const { mode } = useStorage();
   const navigate = useNavigate();
   return (
     <div>
       <p data-testid="state">{`${user ? "signed in " + user.uid : "signed out"}, ${mode} storage`}</p>
       <button type="button" onClick={() => void signOut()}>
         test: sign out
-      </button>
-      <button type="button" onClick={() => switchMode("local")}>
-        test: use local storage
-      </button>
-      <button type="button" onClick={() => switchMode("cloud")}>
-        test: use cloud storage
       </button>
       <button type="button" onClick={() => void navigate("/projects")}>
         test: open the Dashboard
@@ -319,7 +320,10 @@ function Readout() {
 }
 
 function renderApp(chosenStorage: "local" | "cloud", at = "/projects") {
-  localStorage.setItem("spert:storage-mode", chosenStorage);
+  // v0.93.0 (WP4c): there is no storage mode. "cloud" means a remembered session (the hint), restored when auth
+  // reports its user; "local" means none (a sign-in then is a late settle, §9.1).
+  if (chosenStorage === "cloud") localStorage.setItem("spert-scheduler:acct:hint", "1");
+  _resetSignOutFlagsForTests();
   return render(
     <AuthProvider>
       <StorageProvider>
@@ -485,7 +489,7 @@ const failureLine = () => screen.queryAllByRole("alert").filter((el) => el.textC
 /** The Dashboard toolbar's Import: since v0.86.1 it opens the file picker itself, where the Import Projects panel's
  * Choose File did, and it is greyed out with the note under the toolbar on the same condition. */
 const dashboardImport = () => screen.getByRole("button", { name: "Import projects from JSON" });
-const IMPORT_WAIT_NOTE = "Projects can’t be imported until loading from cloud storage ends.";
+const IMPORT_WAIT_NOTE = "Projects can't be imported until your account's projects load.";
 
 beforeEach(() => {
   localStorage.clear();

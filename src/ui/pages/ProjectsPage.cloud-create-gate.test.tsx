@@ -130,8 +130,15 @@ vi.mock("@infrastructure/firebase/firebase", () => ({
 
 vi.mock("@infrastructure/firebase/firestore-driver", () => ({
   FirestoreDriver: class {
+    uid = "";
     onSaveError() {}
+    // v0.93.0 (WP4c): a list load also says which rows the server confirmed (K7); every row here is confirmed.
     loadAll() {
+      return this.rawLoadAll().then((l: { projects: { id: string }[] }) => ({
+        ...l, confirmed: new Map(l.projects.map((p) => [p.id, true] as const)),
+      }));
+    }
+    rawLoadAll() {
       return new Promise<CloudLoad>((resolve, reject) => {
         edges.loads.push({ resolve, reject });
       });
@@ -225,16 +232,16 @@ import { serializeExport } from "@app/api/export-import-service";
 import { ProjectsPage } from "./ProjectsPage";
 import { SettingsPage } from "./SettingsPage";
 
-const CONTROLS_NOTE = "New Project, Load Sample and Clone are unavailable until loading from cloud storage ends.";
+const CONTROLS_NOTE = "New Project, Load Sample and Clone are unavailable until your account's projects load.";
 const WAIT_NOTE = "A new project can’t be created until loading from cloud storage ends.";
-const IMPORT_WAIT_NOTE = "Activities can’t be imported until loading from cloud storage ends.";
+const IMPORT_WAIT_NOTE = "Activities can't be imported until your account's projects load.";
 const SAMPLE_NOT_ADDED =
   "The sample wasn’t added because loading from cloud storage hadn’t ended. Press Load Sample again when it has.";
-const LOADING = "Loading your projects from cloud storage…";
+const LOADING = "Loading your account's projects…";
 /** The Welcome panel's title (v0.89.0; it was "No projects yet."): its ® is a span, so the h2 is matched by its whole text. */
 const EMPTY = (_: string, el: Element | null) => el?.tagName === "H2" && el.textContent === "Welcome to SPERT® Scheduler";
 const IMPORT_REFUSED = "Cloud data is still loading. Please wait and try again.";
-const IMPORT_WAITING = "Projects can’t be imported until loading from cloud storage ends.";
+const IMPORT_WAITING = "Projects can't be imported until your account's projects load.";
 const HEART = "Heart of Gold Refit";
 // v0.89.0: the sample is "Sample: Cloud ERP Solution", and its toast is the hint alone (the sentence is announced).
 const SAMPLE = "Sample: Cloud ERP Solution";
@@ -264,19 +271,13 @@ function CloudSync() {
 /** Where auth, storage and the route have got to, the two storage switches, the sign-out and a way off the Dashboard. */
 function Readout() {
   const { user, signOut } = useAuth();
-  const { mode, switchMode } = useStorage();
+  const { mode } = useStorage();
   const location = useLocation();
   const navigate = useNavigate();
   return (
     <div>
       <p data-testid="state">{`${user ? "signed in" : "signed out"}, ${mode} storage`}</p>
       <p data-testid="route">{location.pathname}</p>
-      <button type="button" onClick={() => switchMode("local")}>
-        test: use local storage
-      </button>
-      <button type="button" onClick={() => switchMode("cloud")}>
-        test: use cloud storage
-      </button>
       <button type="button" onClick={() => void signOut()}>
         test: sign out
       </button>
@@ -288,7 +289,10 @@ function Readout() {
 }
 
 function renderApp(chosenStorage: "local" | "cloud", at = "/projects") {
-  localStorage.setItem("spert:storage-mode", chosenStorage);
+  // v0.93.0 (WP4c): there is no storage mode. "cloud" means a remembered session (the hint), restored when auth
+  // reports its user; "local" means none (a sign-in then is a late settle, §9.1).
+  if (chosenStorage === "cloud") localStorage.setItem("spert-scheduler:acct:hint", "1");
+  _resetSignOutFlagsForTests();
   return render(
     <AuthProvider>
       <StorageProvider>

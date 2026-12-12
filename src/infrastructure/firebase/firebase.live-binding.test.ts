@@ -24,12 +24,11 @@ vi.mock("firebase/functions", () => ({
 }));
 vi.mock("firebase/firestore", async () => (await import("@ui/account/tests/fakes/firestore")).fakeFirestore.module);
 
-import { fakeFirestore, flushTasks, settingsPath, ABORT_DELAY_MS } from "@ui/account/tests/fakes/firestore";
+import { fakeFirestore, flushTasks, ABORT_DELAY_MS } from "@ui/account/tests/fakes/firestore";
 import type { FakeInstance } from "@ui/account/tests/fakes/firestore";
 import * as firebase from "./firebase";
 import { FirestoreDriver } from "./firestore-driver";
 import { getProjectMembers } from "./firestore-sharing";
-import { migrateLocalToCloud } from "./firestore-migration";
 import { buildOpsQuery } from "@ui/hooks/ai-connectivity-utils";
 import { endEarlierAiSession } from "@app/ai-session-teardown";
 import { AI_SESSIONS_COL } from "@app/ai-connectivity-constants";
@@ -93,23 +92,22 @@ describe("every caller reads the current instance at the moment of use", () => {
   });
 
   // Falsifier: hoist `const database = db` to module scope in `firestore-sharing.ts` → the read hits the old one.
-  it("sharing, migration, the AI ops query and the AI teardown", async () => {
+  // v0.93.0 (WP4c): the switch-time migration (`firestore-migration.ts`, `migrateLocalToCloud`) is retired with the
+  // storage mode; its live-binding case went with it (the upload's create is the driver's `createForUpload`, above).
+  it("sharing, the AI ops query and the AI teardown", async () => {
     await firebase.replaceFirestore();
     const n = current().n;
     fake.reads.length = 0;
     fake.writes.length = 0;
     fake.ctl.allowMissingGets = true;
     await getProjectMembers("p-none");
-    await migrateLocalToCloud(UID);
     expect((buildOpsQuery("s1", 0) as unknown as { firestore: FakeInstance }).firestore.n).toBe(n);
     await endEarlierAiSession("s1");
     fake.ctl.allowMissingGets = false;
     expect(fake.reads.map((r) => r.instance)).toEqual([n]);
     expect(fake.writes.map((w) => [w.instance, w.kind, w.path])).toEqual([
-      [n, "set", settingsPath(UID)],
       [n, "delete", `${AI_SESSIONS_COL}/s1/snapshot/current`],
     ]);
-    expect(fake.stored(settingsPath(UID))).toBeDefined();
   });
 });
 
@@ -118,7 +116,6 @@ describe("no caller keeps a copy of the instance (static guard)", () => {
     "src/infrastructure/firebase/firestore-driver.ts",
     "src/infrastructure/firebase/firestore-settings.ts",
     "src/infrastructure/firebase/firestore-sharing.ts",
-    "src/infrastructure/firebase/firestore-migration.ts",
     "src/app/ai-session-teardown.ts",
     "src/ui/hooks/use-ai-connectivity.ts",
     "src/ui/hooks/ai-connectivity-utils.ts",

@@ -81,8 +81,15 @@ vi.mock("@infrastructure/firebase/firebase", () => ({
 
 vi.mock("@infrastructure/firebase/firestore-driver", () => ({
   FirestoreDriver: class {
+    uid = "";
     onSaveError() {}
+    // v0.93.0 (WP4c): a list load also says which rows the server confirmed (K7); every row here is confirmed.
     loadAll() {
+      return this.rawLoadAll().then((l: { projects: { id: string }[] }) => ({
+        ...l, confirmed: new Map(l.projects.map((p) => [p.id, true] as const)),
+      }));
+    }
+    rawLoadAll() {
       return new Promise<CloudLoad>((resolve, reject) => {
         firebase.loads.push({ resolve, reject });
       });
@@ -150,7 +157,7 @@ import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import { createProject } from "@app/api/project-service";
 import { ProjectsPage } from "./ProjectsPage";
 
-const LOADING = "Loading your projects from cloud storage…";
+const LOADING = "Loading your account's projects…";
 /** The Welcome panel's title (v0.89.0; it was "No projects yet."): its ® is a span, so the h2 is matched by its whole text. */
 const EMPTY = (_: string, el: Element | null) => el?.tagName === "H2" && el.textContent === "Welcome to SPERT® Scheduler";
 const LOAD_FAILED = "Scheduler couldn’t finish loading from cloud storage, so some projects may be missing here. Reload the page to try again.";
@@ -183,7 +190,7 @@ function CloudSync() {
  */
 function Controls() {
   const { user, signOut } = useAuth();
-  const { mode, switchMode } = useStorage();
+  const { mode } = useStorage();
   return (
     <div>
       <p>
@@ -192,18 +199,15 @@ function Controls() {
       <button type="button" onClick={() => signOut()}>
         probe: sign out
       </button>
-      <button type="button" onClick={() => switchMode("local")}>
-        probe: use local storage
-      </button>
-      <button type="button" onClick={() => switchMode("cloud")}>
-        probe: use cloud storage
-      </button>
     </div>
   );
 }
 
 function renderApp(chosenStorage: "local" | "cloud") {
-  localStorage.setItem("spert:storage-mode", chosenStorage);
+  // v0.93.0 (WP4c): there is no storage mode. "cloud" means a remembered session (the hint), restored when auth
+  // reports its user; "local" means none (a sign-in then is a late settle, §9.1).
+  if (chosenStorage === "cloud") localStorage.setItem("spert-scheduler:acct:hint", "1");
+  _resetSignOutFlagsForTests();
   return render(
     <AuthProvider>
       <StorageProvider>

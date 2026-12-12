@@ -646,7 +646,7 @@ describe("ImportSection — the cloud-pending gate", () => {
 
     expect(screen.getByRole("button", { name: "Choose File" })).toBeDisabled();
     expect(
-      screen.getByText("Projects can’t be imported until loading from cloud storage ends.")
+      screen.getByText("Projects can't be imported until your account's projects load.")
     ).toBeInTheDocument();
   });
 
@@ -679,7 +679,7 @@ describe("ImportSection — the cloud-pending gate", () => {
 
     expect(screen.getByRole("button", { name: "Choose File" })).toBeDisabled();
     expect(
-      screen.getByText("Projects can’t be imported until loading from cloud storage ends.")
+      screen.getByText("Projects can't be imported until your account's projects load.")
     ).toBeInTheDocument();
   });
 
@@ -693,7 +693,7 @@ describe("ImportSection — the cloud-pending gate", () => {
     renderSection();
 
     expect(screen.getByRole("button", { name: "Choose File" })).toBeEnabled();
-    expect(screen.queryByText("Projects can’t be imported until loading from cloud storage ends.")).toBeNull();
+    expect(screen.queryByText("Projects can't be imported until your account's projects load.")).toBeNull();
   });
 });
 

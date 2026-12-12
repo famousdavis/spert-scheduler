@@ -138,7 +138,13 @@ vi.mock("@infrastructure/firebase/firestore-driver", async () => {
         this.uid = uid;
       }
       onSaveError() {}
+      // v0.93.0 (WP4c): a list load also says which rows the server confirmed (K7); every row here is confirmed.
       loadAll() {
+        return this.rawLoadAll().then((l: { projects: { id: string }[] }) => ({
+          ...l, confirmed: new Map(l.projects.map((p) => [p.id, true] as const)),
+        }));
+      }
+      rawLoadAll() {
         const session = this.session;
         return new Promise<CloudLoad>((resolve, reject) => {
           edges.loads.push({ session, resolve, reject });

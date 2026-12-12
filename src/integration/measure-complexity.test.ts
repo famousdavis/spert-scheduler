@@ -43,9 +43,11 @@ const DIRECTIVE = "eslint-disable-next-line sonarjs/cognitive-complexity";
  * The two suppressed functions, keyed by NAME rather than line — every line reference in
  * this campaign is anchored to a commit and its own work moves them.
  */
+// v0.93.0 (ACCT26 WP4c): `firestore-migration.ts` (`migrateLocalToCloud`, cc 21) was retired with the storage mode's
+// switch-time upload. No other function in the tree carries the suppression, so the list holds the one that remains,
+// and the total test below is re-pointed at it.
 const SUPPRESSED_FIXTURES = [
   { file: "src/infrastructure/persistence/migrations.ts", fn: "migrateV5toV6", cc: 18 },
-  { file: "src/infrastructure/firebase/firestore-migration.ts", fn: "migrateLocalToCloud", cc: 21 },
 ] as const;
 
 function read(rel: string): string {
@@ -86,7 +88,8 @@ describe("measure-complexity — suppressed functions", () => {
   });
 
   it("counts the suppressed function in the total, not just as a flag", async () => {
-    const file = "src/infrastructure/firebase/firestore-migration.ts";
+    const file = "src/infrastructure/persistence/migrations.ts";
+    expect(read(file).includes(DIRECTIVE)).toBe(true);
     const rows = await measure(read(file), join(ROOT, file));
 
     // The whole defect in one assertion: this file used to yield an empty array.

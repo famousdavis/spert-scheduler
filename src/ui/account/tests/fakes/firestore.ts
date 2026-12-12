@@ -287,6 +287,8 @@ export interface FakeControls {
   failCode: string;
   /** A `get` of a missing project document reads as not existing instead of being refused (opt-out). */
   allowMissingGets: boolean;
+  /** WP4c: a read this names is refused with the code it returns (one read, e.g. only the list or only the settings). */
+  failRead: ((kind: string, path: string) => string | null) | null;
 }
 
 const defaults = (): FakeControls => ({
@@ -297,6 +299,7 @@ const defaults = (): FakeControls => ({
   fail: false,
   failCode: "unavailable",
   allowMissingGets: false,
+  failRead: null,
 });
 
 const matches = (m: WriteMatcher, w: WriteRecord): boolean => (typeof m === "function" ? m(w) : m);
@@ -498,6 +501,11 @@ export function createFirestoreFake() {
       if (ctl.hangReads) return;
       setTimeout(() => {
         if (!inst.reads.delete(entry)) return;
+        const failCode = ctl.failRead?.(kind, path) ?? null;
+        if (failCode) {
+          reject(refusal(failCode));
+          return;
+        }
         if (ctl.offline) {
           reject(refusal("unavailable", "Failed to get document because the client is offline."));
           return;
