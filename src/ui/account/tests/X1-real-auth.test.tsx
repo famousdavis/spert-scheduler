@@ -106,6 +106,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The request went to a Google APIs host: the URL's host IS googleapis.com or ends with ".googleapis.com". */
+function isGoogleApisUrl(url: string): boolean {
+  const host = new URL(url).hostname;
+  return host === "googleapis.com" || host.endsWith(".googleapis.com");
+}
+
 describe("X1: the real firebase/auth", () => {
   it("the SDK's order: the listener hears null BEFORE signOut resolves", async () => {
     newPage({ status: "signedOut", listen: false });
@@ -118,7 +124,7 @@ describe("X1: the real firebase/auth", () => {
     await signOut(auth).then(() => order.push("resolved"));
     unsub();
     expect(order).toEqual(["user:uid-x1", "null", "resolved"]);
-    expect(R.fetches.every((f) => f.includes("googleapis.com"))).toBe(true);
+    expect(R.fetches.every(isGoogleApisUrl)).toBe(true);
   });
 
   it("the session through the real SDK: memory reset and the target `local` at the SDK's null; `local` byte-for-byte", async () => {
@@ -150,6 +156,6 @@ describe("X1: the real firebase/auth", () => {
     expect(after).toBe(before);
     expect(useProjectStore.getState().projects.map((p) => p.name)).toEqual(["Browser X"]);
     // No service was contacted: every request the SDK made went to the stub, which refused it.
-    expect(R.fetches.every((f) => f.includes("googleapis.com"))).toBe(true);
+    expect(R.fetches.every(isGoogleApisUrl)).toBe(true);
   });
 });
