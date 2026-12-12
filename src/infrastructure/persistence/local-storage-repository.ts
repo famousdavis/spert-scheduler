@@ -7,8 +7,6 @@ import { SCHEMA_VERSION } from "@domain/models/types";
 import { ProjectSchema } from "@domain/schemas/project.schema";
 import type { ProjectRepository } from "./project-repository";
 import { applyMigrations } from "./migrations";
-import { STORAGE_FULL_WITH_HOLDS } from "@ui/account/words";
-import { HOLD_PREFIX, LOCAL_NS, parseProjectKey, sAllKeys } from "@ui/account/core/keys";
 
 // Storage scheme. v0.42.6 (M4) keyed projects by namespace:
 //
@@ -35,7 +33,7 @@ const LEGACY_INDEX_KEY = "spert:project-index";
  * namespace an earlier release wrote: there an unlisted key may be a copy of a cloud project deleted elsewhere or no
  * longer shared, so it is not a project to show (v0.93.0 reads those only through the account layer).
  */
-const SIGNED_OUT_NAMESPACE = LOCAL_NS;
+const SIGNED_OUT_NAMESPACE = "local";
 
 /**
  * WI-130: the oldest schema a stored project the index leaves out may carry and be listed again — 21, from v0.45.0.
@@ -85,20 +83,53 @@ function isRecoverable(raw: string | null): boolean {
 export const STORAGE_FULL_MESSAGE = "Storage full. Consider deleting old projects.";
 
 /**
+ * The account layer's hold-key prefix (`HOLD_PREFIX` in the account core's keys module). Infrastructure never imports
+ * the UI layer (CLAUDE.md, "imports flow downward only"), so the prefix is restated here and pinned equal to the
+ * account layer's by `local-storage-repository.held-words.test.ts`.
+ */
+export const ACCOUNT_HOLD_PREFIX = "spert-scheduler:acct:hold:";
+
+/** Every localStorage key, read defensively (a refused read is no key). */
+function allStorageKeys(): string[] {
+  const keys: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key !== null) keys.push(key);
+    }
+  } catch {
+    // Storage unavailable: no keys.
+  }
+  return keys;
+}
+
+const PROJECT_KEY_NS = /^spert:project:([^:]+):/;
+
+/**
  * Whether this browser holds projects for an account (v0.93.0, ACCT26; design 1c §10 #13): a project key under any
  * namespace but `local` (an earlier release's signed-in storage), or a hold the account layer wrote.
  */
 export function projectsHeldForAccount(): boolean {
-  return sAllKeys(localStorage).some((key) => {
-    if (key.startsWith(HOLD_PREFIX)) return true;
-    const parsed = parseProjectKey(key);
-    return parsed !== null && parsed.ns !== LOCAL_NS;
+  return allStorageKeys().some((key) => {
+    if (key.startsWith(ACCOUNT_HOLD_PREFIX)) return true;
+    const ns = PROJECT_KEY_NS.exec(key)?.[1];
+    return ns !== undefined && ns !== SIGNED_OUT_NAMESPACE;
   });
+}
+
+/**
+ * APPROVED-WORDS #13, installed by the store module at load (`setHeldStorageFullWords`, from the account layer's
+ * words), so the words stay in one place and this layer imports nothing above it. Until installed, today's line.
+ */
+let heldStorageFullWords: string | null = null;
+
+export function setHeldStorageFullWords(words: string): void {
+  heldStorageFullWords = words;
 }
 
 /** The storage-full line: APPROVED-WORDS #13 only while projects are held for an account; today's line otherwise. */
 export function storageFullMessage(): string {
-  return projectsHeldForAccount() ? STORAGE_FULL_WITH_HOLDS : STORAGE_FULL_MESSAGE;
+  return heldStorageFullWords !== null && projectsHeldForAccount() ? heldStorageFullWords : STORAGE_FULL_MESSAGE;
 }
 
 /** Read → write-and-verify → delete a single key. Returns whether the
@@ -505,7 +536,7 @@ export class LocalStorageRepository implements ProjectRepository {
   storedIds(): Set<string> {
     const prefix = `${KEY_PREFIX_BASE}:${this.namespace}:`;
     const ids = new Set<string>();
-    for (const key of sAllKeys(localStorage)) {
+    for (const key of allStorageKeys()) {
       if (key.startsWith(prefix) && key.length > prefix.length) ids.add(key.slice(prefix.length));
     }
     return ids;

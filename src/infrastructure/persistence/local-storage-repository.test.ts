@@ -11,6 +11,7 @@ import {
   stripSimulationSamples,
 } from "./local-storage-repository";
 import { STORAGE_FULL_WITH_HOLDS } from "@ui/account/words";
+import { setHeldStorageFullWords } from "./local-storage-repository";
 import type { Project, SimulationRun } from "@domain/models/types";
 import { SCHEMA_VERSION } from "@domain/models/types";
 
@@ -165,6 +166,8 @@ describe("LocalStorageRepository", () => {
  * always → both held cases go red.
  */
 describe("the storage-full words (v0.93.0, #13)", () => {
+  // The store module installs #13 at load (the repository cannot import the UI layer); install it here as it does.
+  beforeEach(() => setHeldStorageFullWords(STORAGE_FULL_WITH_HOLDS));
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();

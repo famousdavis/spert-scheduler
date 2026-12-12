@@ -84,6 +84,8 @@ import {
 } from "@infrastructure/persistence/write-target";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 import { projectOrderSink } from "@ui/account/sinks";
+import { STORAGE_FULL_WITH_HOLDS } from "@ui/account/words";
+import { setHeldStorageFullWords } from "@infrastructure/persistence/local-storage-repository";
 import { cloudSyncBus } from "@infrastructure/persistence/sync-bus";
 import { removeLastScenarioId } from "@infrastructure/persistence/scenario-memory";
 import {
@@ -127,6 +129,9 @@ function storeRepo(): StoreRepository {
 }
 
 export { setStoreWriteTarget, getStoreWriteTarget, type StoreWriteTarget };
+
+// APPROVED-WORDS #13: the storage-full line while projects are held for an account (the repository cannot import it).
+setHeldStorageFullWords(STORAGE_FULL_WITH_HOLDS);
 
 /**
  * D92-1 (v0.93.0, ruling 12): the ids an import must treat as taken although the store may not show them — signed out,
