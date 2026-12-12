@@ -1,0 +1,264 @@
+// Copyright (C) 2026 William W. Davis, MSPM, PMP. All rights reserved.
+// Licensed under the GNU General Public License v3.0.
+// See LICENSE file in the project root for full license text.
+
+/*
+ * The per-account phase, held class, `local` and holds (Step 1d §3.3 held table, §3.4 `local` table; 1e §3.3 holds
+ * table with 1f §2; steps 4–7; K4). The live class is T17's (`T17-judged.test.ts`). Every row asserts its label and
+ * whether it is counted (E9).
+ *
+ * Falsifiers (each run once, see the WP1 report):
+ * - F-P1: the held class skips the K4 check (`removeRecognisedHeld` without `pendingForAnyUid`) → "K4: a pending record
+ *   of any uid excludes" red (the entry is removed).
+ * - F-P2: `holdGoes` applies the counterpart rule to `owner`-null rescued holds (1e's rule) → "holds table" red.
+ * - F-P3: `labelFor` counts an `owner = U` row with no row → "held table" red.
+ * - F-P4: `resolveRecords` removes a moved item without the fingerprint check → "step 5" red.
+ * - F-P5: P2 reversed: the `local` table recognises an `owner = V` copy against V's row → "local table" red.
+ */
+
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Project } from "@domain/models/types";
+import { fingerprint } from "../core/content-form";
+import { listHolds, writeHold } from "../core/holds";
+import {
+  activeScenariosKey, collapsedSectionsKey, holdKey, preferencesKey, projectKey, uploadKey,
+} from "../core/keys";
+import { runAccountPhase, type PhaseResult } from "../core/phase";
+import { addDismissed, getRecord, markKept, markMoved, readMovedLine, writePending } from "../core/records";
+import { QuotaStorage } from "./fakes/quota-storage";
+import { asRow, edited, fakeLock, idSource, makeProject, put } from "./support";
+
+const U = "uid-u";
+const V = "uid-v";
+let s: QuotaStorage;
+beforeEach(() => {
+  s = new QuotaStorage();
+});
+
+const own = (name: string) => makeProject(name, 1, U);
+const nul = (name: string) => makeProject(name, 1, null);
+const ofV = (name: string) => makeProject(name, 1, V);
+
+function phase(rows: ReturnType<typeof asRow>[], liveUid: string | null = null): Promise<PhaseResult> {
+  return runAccountPhase({ storage: s, uid: U, liveUid, rows, lock: fakeLock().lock, newId: idSource(), now: () => 1 });
+}
+
+const byName = (r: PhaseResult) =>
+  Object.fromEntries(r.candidates.map((c) => [c.name, { source: c.source, label: c.label, counted: c.counted, sharedAlso: c.sharedAlso }]));
+
+describe("held class (U is not L): the held table", () => {
+  it("removes only what an owned confirmed row recognises; labels and counts the rest", async () => {
+    const rec = nul("Recognised");
+    const ownNoRow = own("Own no row");
+    const ownDiff = own("Own differs");
+    const nullNoRow = nul("Null no row");
+    const nullMember = nul("Null member");
+    const nullDiff = nul("Null differs");
+    const vEqual = ofV("V equal");
+    const vDiff = ofV("V differs");
+    for (const p of [rec, ownNoRow, ownDiff, nullNoRow, nullMember, nullDiff, vEqual, vDiff]) put(s, U, p);
+    s.setItem(projectKey(U, "broken"), "{");
+    const rows = [
+      asRow(rec, U), asRow(edited(ownDiff), U), asRow(nullMember, V), asRow(edited(nullDiff), U), asRow(vEqual, V),
+      asRow(edited(vDiff), V),
+    ];
+    const r = await phase(rows);
+    expect(r.cls).toBe("held");
+    expect(r.removed).toEqual([projectKey(U, rec.id)]);
+    expect(r.unreadable).toEqual([projectKey(U, "broken")]);
+    expect(s.getItem(projectKey(U, "broken"))).toBe("{");
+    expect(byName(r)).toEqual({
+      "Own no row": { source: "held", label: "savedWhileSignedIn", counted: false, sharedAlso: undefined },
+      "Own differs": { source: "held", label: "mayAlready", counted: false, sharedAlso: undefined },
+      "Null no row": { source: "held", label: "savedWhileSignedIn", counted: true, sharedAlso: undefined },
+      "Null member": { source: "held", label: "shared", counted: false, sharedAlso: undefined },
+      "Null differs": { source: "held", label: "mayAlready", counted: false, sharedAlso: undefined },
+      "V equal": { source: "held", label: "shared", counted: false, sharedAlso: undefined },
+      "V differs": { source: "held", label: "shared", counted: false, sharedAlso: undefined },
+    });
+    for (const p of [ownNoRow, ownDiff, nullNoRow, nullMember, nullDiff, vEqual, vDiff]) {
+      expect(s.getItem(projectKey(U, p.id)), p.name).not.toBeNull();
+    }
+  });
+
+  it("an unconfirmed row is no evidence (K7): the equal entry stays, listed as having no row, counted", async () => {
+    const p = nul("Pending write");
+    put(s, U, p);
+    const r = await phase([asRow(p, U, { confirmed: false })]);
+    expect(r.removed).toEqual([]);
+    expect(byName(r)["Pending write"]).toMatchObject({ label: "savedWhileSignedIn", counted: true });
+  });
+
+  it("K4: a pending record of any uid excludes an entry from removal and from the list", async () => {
+    const p = nul("Mid-move");
+    put(s, U, p);
+    writePending(s, "uid-other", "held", p.id, { fp: "x", name: p.name, at: 1 }, () => "acct");
+    const r = await phase([asRow(p, U)]);
+    expect(r.removed).toEqual([]);
+    expect(r.candidates).toEqual([]);
+    expect(s.getItem(projectKey(U, p.id))).not.toBeNull();
+  });
+
+  it("steps 4 and 6: :U settings untouched; :U view state removed", async () => {
+    s.setItem(preferencesKey(U), JSON.stringify({ theme: "dark" }));
+    s.setItem(activeScenariosKey(U), "{}");
+    s.setItem(collapsedSectionsKey(U), "{}");
+    const r = await phase([]);
+    expect(s.getItem(preferencesKey(U))).toBe(JSON.stringify({ theme: "dark" }));
+    expect(s.getItem(activeScenariosKey(U))).toBeNull();
+    expect(s.getItem(collapsedSectionsKey(U))).toBeNull();
+    expect(r.removed).toEqual([activeScenariosKey(U), collapsedSectionsKey(U)]);
+  });
+
+  it("runs under U's lock, requested normally", async () => {
+    const { locks, lock } = fakeLock();
+    await runAccountPhase({ storage: s, uid: U, liveUid: null, rows: [], lock });
+    expect(locks.requests).toEqual([{ name: "spert-scheduler:account:uid-u", ifAvailable: false }]);
+  });
+});
+
+describe("the local table (1d §3.4, P2)", () => {
+  it("labels and counts each row; a recognised one is not a candidate and stays", async () => {
+    const rec = nul("L recognised");
+    const nullMember = nul("L null member");
+    const nullNoRow = nul("L null no row");
+    const nullDiff = nul("L null differs");
+    const ownNoRow = own("L own no row");
+    const ownDiff = own("L own differs");
+    const vEqual = ofV("L V equal");
+    for (const p of [rec, nullMember, nullNoRow, nullDiff, ownNoRow, ownDiff, vEqual]) put(s, "local", p);
+    const rows = [
+      asRow(rec, U), asRow(nullMember, V), asRow(edited(nullDiff), U), asRow(edited(ownDiff), U), asRow(vEqual, V),
+    ];
+    const r = await phase(rows);
+    expect(byName(r)).toEqual({
+      "L null member": { source: "local", label: "shared", counted: false, sharedAlso: undefined },
+      "L null no row": { source: "local", label: null, counted: true, sharedAlso: undefined },
+      "L null differs": { source: "local", label: "mayAlready", counted: false, sharedAlso: undefined },
+      "L own no row": { source: "local", label: null, counted: false, sharedAlso: undefined },
+      "L own differs": { source: "local", label: "mayAlready", counted: false, sharedAlso: undefined },
+      "L V equal": { source: "local", label: "shared", counted: false, sharedAlso: undefined },
+    });
+    expect(s.getItem(projectKey("local", rec.id))).not.toBeNull();
+    expect(r.removed).toEqual([]);
+  });
+
+  it("excluded: a pending record of any uid, and an unchanged kept record; an edited kept copy is a candidate again", async () => {
+    const pend = nul("Pending");
+    const kept = nul("Kept");
+    const keptEdited = nul("Kept edited");
+    for (const p of [pend, kept, keptEdited]) put(s, "local", p);
+    writePending(s, V, "local", pend.id, { fp: "f", name: "x", at: 1 }, () => "a1");
+    for (const p of [kept, keptEdited]) {
+      writePending(s, U, "local", p.id, { fp: await fingerprint(p), name: p.name, at: 1 }, () => `a-${p.id}`);
+      markMoved(s, U, "local", p.id);
+      markKept(s, U, "local", p.id);
+    }
+    put(s, "local", edited(keptEdited));
+    const r = await phase([]);
+    expect(r.candidates.map((c) => c.name)).toEqual(["Kept edited"]);
+  });
+
+  it("dismissed candidates are listed and marked", async () => {
+    const p = nul("Dismissed");
+    put(s, "local", p);
+    addDismissed(s, U, [`local:${p.id}`]);
+    const r = await phase([]);
+    expect(r.candidates).toHaveLength(1);
+    expect(r.candidates[0]).toMatchObject({ dismissed: true, counted: true, key: `local:${p.id}` });
+  });
+});
+
+describe("the holds table (1e §3.3 with 1f §2)", () => {
+  async function hold(kind: "rescued" | "unsent", p: Project): Promise<string> {
+    return writeHold(s, U, { kind, project: p, fp: await fingerprint(p), at: 1 }, idSource(`${kind}-${p.name}-`))!;
+  }
+
+  it("removes what the rows answer for, and labels and counts the rest", async () => {
+    const recognisedHold = nul("Hold recognised");
+    const ownCounterpart = own("Hold own counterpart");
+    const nullCounterpart = nul("Hold null counterpart");
+    const nullNoRow = nul("Hold null no row");
+    const nullMember = nul("Hold null member");
+    const ownNoRow = own("Hold own no row");
+    const unsentArrived = ofV("Unsent arrived");
+    const unsentShared = ofV("Unsent shared");
+    const unsentOwn = own("Unsent own");
+    const keys = {
+      recognisedHold: await hold("rescued", recognisedHold),
+      ownCounterpart: await hold("rescued", ownCounterpart),
+      unsentArrived: await hold("unsent", unsentArrived),
+    };
+    await hold("rescued", nullCounterpart);
+    await hold("rescued", nullNoRow);
+    await hold("rescued", nullMember);
+    await hold("rescued", ownNoRow);
+    await hold("unsent", unsentShared);
+    await hold("unsent", unsentOwn);
+    const rows = [
+      asRow(recognisedHold, U), asRow(edited(ownCounterpart), U), asRow(edited(nullCounterpart), U),
+      asRow(nullMember, V), asRow(unsentArrived, V), asRow(edited(unsentShared), V), asRow(edited(unsentOwn), U),
+    ];
+    const r = await phase(rows);
+    expect(r.removed.sort()).toEqual([keys.recognisedHold, keys.ownCounterpart, keys.unsentArrived].sort());
+    expect(byName(r)).toEqual({
+      "Hold null counterpart": { source: "hold", label: "mayAlready", counted: false, sharedAlso: undefined },
+      "Hold null no row": { source: "hold", label: "savedWhileSignedIn", counted: true, sharedAlso: undefined },
+      "Hold null member": { source: "hold", label: "shared", counted: false, sharedAlso: undefined },
+      "Hold own no row": { source: "hold", label: "savedWhileSignedIn", counted: false, sharedAlso: undefined },
+      "Unsent shared": { source: "hold", label: "unsent", counted: true, sharedAlso: true },
+      "Unsent own": { source: "hold", label: "unsent", counted: true, sharedAlso: undefined },
+    });
+  });
+
+  it("a hold with a pending record is excluded, never removed", async () => {
+    const p = nul("Hold pending");
+    const key = await hold("rescued", p);
+    const holdId = key.slice(holdKey(U, "").length);
+    writePending(s, U, "hold", holdId, { fp: "f", name: p.name, at: 1 }, () => "a");
+    const r = await phase([asRow(p, U)]);
+    expect(r.removed).toEqual([]);
+    expect(r.candidates).toEqual([]);
+    expect(r.pending.map((x) => x.srcKey)).toEqual([holdId]);
+    expect(listHolds(s, U).holds).toHaveLength(1);
+  });
+});
+
+describe("step 5: upload records", () => {
+  async function movedRecord(src: "local" | "held", p: Project) {
+    writePending(s, U, src, p.id, { fp: await fingerprint(p), name: p.name, at: 1 }, () => `a-${p.id}`);
+    markMoved(s, U, src, p.id);
+  }
+
+  it("moved: removed on a fingerprint match only (and counted on the moved line); mismatch and absent drop the record", async () => {
+    const match = nul("Moved match");
+    const changed = nul("Moved changed");
+    const gone = nul("Moved gone");
+    put(s, "local", match);
+    put(s, "local", edited(changed));
+    for (const p of [match, changed, gone]) await movedRecord("local", p);
+    const r = await phase([]);
+    expect(s.getItem(projectKey("local", match.id))).toBeNull();
+    expect(s.getItem(projectKey("local", changed.id))).not.toBeNull();
+    for (const p of [match, changed, gone]) expect(getRecord(s, U, "local", p.id)).toBeNull();
+    expect(r.candidates.map((c) => c.name)).toEqual(["Moved changed"]);
+    expect(readMovedLine(s)?.n).toBe(1);
+  });
+
+  it("kept whose copy is gone: dropped; kept present: stays; pending: returned for the retry", async () => {
+    const keptGone = nul("Kept gone");
+    const keptHere = nul("Kept here");
+    const pend = nul("Pending here");
+    put(s, "local", keptHere);
+    put(s, "local", pend);
+    for (const p of [keptGone, keptHere]) {
+      await movedRecord("local", p);
+      markKept(s, U, "local", p.id);
+    }
+    writePending(s, U, "local", pend.id, { fp: await fingerprint(pend), name: pend.name, at: 1 }, () => "a-p");
+    const r = await phase([]);
+    expect(s.getItem(uploadKey(U, "local", keptGone.id))).toBeNull();
+    expect(getRecord(s, U, "local", keptHere.id)?.state).toBe("kept");
+    expect(r.pending.map((x) => x.srcKey)).toEqual([pend.id]);
+  });
+});
