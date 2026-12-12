@@ -26,10 +26,8 @@ import { FirestoreDriver } from "@infrastructure/firebase/firestore-driver";
 import { bumpSimulationGeneration } from "@infrastructure/simulation/simulation-cancellation";
 import { INVITATIONS_ENABLED } from "@app/featureFlags";
 import type { Unsubscribe } from "firebase/firestore";
-import { DEFAULT_USER_PREFERENCES } from "@domain/models/types";
-import type { UserPreferences } from "@domain/models/types";
-import { readStoredPreferences, getRetainedPreferences } from "@infrastructure/persistence/preferences-repository";
 import { isLeaving } from "@ui/hooks/leaving-projects";
+import { installAccountSettingsSink, installProjectOrderSink } from "@ui/account/sinks";
 
 // Module-level driver handle. Written by useCloudSync when the driver is
 // created/destroyed; read by the sign-out cleanup registry so it can call
@@ -94,29 +92,33 @@ function cloudLoadEnd(loads: CloudLoads): () => void {
 }
 
 /**
- * WI-113: what the cloud's answer to a session's first settings read sets (owner ruling, 2026-10-16). An account with
- * settings in cloud storage takes them — cloud wins, as before — and every setting they lack comes from this browser's
- * copy of that account's own settings, read when the session started, else from Scheduler's default; never from the
- * settings in use, which after a reload or a sign-in are this browser's signed-out settings. An account with no settings
- * in cloud storage changes nothing: the settings in use stay, as before. A setting the cloud holds in a form this
- * version cannot read (WI-68's retained values) is left as it is, so that its value is written back, not lost; a
- * setting no source holds is dropped (undefined), not left at the signed-out value.
+ * v0.93.0 (ACCT26) interim bridge, until `AccountProvider` (WP4b): the two sinks the stores send account writes to
+ * (`src/ui/account/sinks.ts`), bound to this session's driver. Each acts only while the driver is still the shared
+ * handle (WI-117: a sign-out lets go of it before the reset), and reports a refused write as every other write does.
  */
-function accountSettings(
-  cloud: Partial<UserPreferences>,
-  uid: string,
-  accountCopy: UserPreferences | null
-): Partial<UserPreferences> {
-  if (Object.keys(cloud).length === 0) return cloud;
-  const inUse: Record<string, unknown> = { ...usePreferencesStore.getState().preferences };
-  const lacking: Record<string, unknown> = { ...(accountCopy ?? DEFAULT_USER_PREFERENCES) };
-  const retained = getRetainedPreferences(uid);
-  const update: Record<string, unknown> = {};
-  for (const key of new Set([...Object.keys(inUse), ...Object.keys(lacking)])) {
-    if (key in cloud || key in retained) continue;
-    if (JSON.stringify(lacking[key]) !== JSON.stringify(inUse[key])) update[key] = lacking[key];
-  }
-  return { ...(update as Partial<UserPreferences>), ...cloud };
+function installAccountSinks(driver: FirestoreDriver, onError: (e: unknown) => void): void {
+  const send = (write: () => Promise<void>): void => {
+    if (driver !== currentDriver) return;
+    try {
+      write().catch(onError);
+    } catch (e) {
+      onError(e); // a refusal the SDK throws synchronously never reaches the store's caller
+    }
+  };
+  installProjectOrderSink({
+    append: (id) => send(() => driver.appendProjectOrder(id)),
+    remove: (id) => send(() => driver.removeFromProjectOrder(id)),
+    writeWhole: (ids) => send(() => driver.writeProjectOrder(ids)),
+  });
+  installAccountSettingsSink({
+    merge: (changed) => send(() => driver.mergeSettings(changed)),
+    reset: (defaults) => send(() => driver.resetSettings(defaults)),
+  });
+}
+
+function uninstallAccountSinks(): void {
+  installProjectOrderSink(null);
+  installAccountSettingsSink(null);
 }
 
 /**
@@ -301,15 +303,16 @@ export function useCloudSync(): void {
       const driver = new FirestoreDriver(uid);
       // WI-113: no load of this session has failed yet.
       useProjectStore.getState().setCloudLoadFailed(false);
-      // WI-113: this browser's copy of this account's settings, read by key NOW — at a sign-in the active storage is
-      // still this browser's signed-out one, and a setting changed during the load would write over the copy.
-      const accountCopy = readStoredPreferences(uid);
       driver.onSaveError((e) => {
         console.error("Firestore write failed:", e);
         reportCloudSyncError();
       });
       driverRef.current = driver;
       currentDriver = driver;
+      installAccountSinks(driver, (e) => {
+        console.error("Firestore write failed:", e);
+        reportCloudSyncError();
+      });
       initialLoadDoneRef.current = false;
       // WI-112: the store's mirror of the ref above, which the UI CAN see — false and true at
       // exactly the ref's four sites, so the greyed-out create controls track this hook's own
@@ -389,15 +392,13 @@ export function useCloudSync(): void {
           // loadErrors wholesale as a side effect, so reporting must follow it.
           useProjectStore.getState().setCloudLoadErrors(errors);
 
-          // Load and merge cloud preferences (cloud wins for existing fields; what an account's cloud settings lack
-          // comes from this account's copy here, else the default — WI-113, owner ruling, 2026-10-16)
-          try {
-            const cloudPrefs = accountSettings(await driver.loadPreferences(), uid, accountCopy);
-            if (!cancelled && Object.keys(cloudPrefs).length > 0) {
-              usePreferencesStore.getState().updatePreferences(cloudPrefs);
-            }
-          } catch (e) {
-            console.error("Failed to load cloud preferences:", e);
+          // v0.93.0 (1d §3.6, E7): the account's settings, read from the server in three states and held in memory.
+          // Nothing is filled from this browser (W-S3: `accountCopy` is retired) and nothing is written back.
+          const settingsRead = await driver.readSettings();
+          if (!cancelled) {
+            usePreferencesStore
+              .getState()
+              .applyAccountSettings(settingsRead.state === "ready" ? settingsRead : { state: "unreachable" });
           }
 
           // WI-112: a run cleaned up while its preferences were loading — a sign-out, a switch to local
@@ -429,6 +430,8 @@ export function useCloudSync(): void {
           firstLoadEnded();
           // WI-113: the Dashboard says the load failed (owner ruling, 2026-10-16).
           useProjectStore.getState().setCloudLoadFailed(true);
+          // 1d §3.6: a failed first load is `unreachable`, settings included.
+          usePreferencesStore.getState().applyAccountSettings({ state: "unreachable" });
           openErrorGate();
         });
 
@@ -451,6 +454,7 @@ export function useCloudSync(): void {
         driver.dispose();
         driverRef.current = null;
         currentDriver = null;
+        uninstallAccountSinks();
         loadsRef.current = null;
         cleanupListeners();
         // v0.50.1: cloud-sourced load errors describe state this client can
@@ -486,6 +490,7 @@ export function useCloudSync(): void {
         driverRef.current.dispose();
         driverRef.current = null;
         currentDriver = null;
+        uninstallAccountSinks();
       }
       initialLoadDoneRef.current = false;
       loadsRef.current = null;
@@ -592,19 +597,8 @@ export function useCloudSync(): void {
     return cloudSyncBus.subscribe(handleSyncEvent);
   }, [isCloudActive, getProject, addProjectListener, reportCloudSyncError, removeProjectLocally]);
 
-  // Sync preferences to cloud when they change
-  useEffect(() => {
-    if (!isCloudActive) return;
-
-    return usePreferencesStore.subscribe((state) => {
-      const driver = driverRef.current;
-      // WI-117: only while this session still holds the shared handle — a sign-out lets go of it before the
-      // cleanup resets the preferences (endCloudSyncForSignOut).
-      if (initialLoadDoneRef.current && driver && driver === currentDriver) {
-        driver.savePreferences(state.preferences);
-      }
-    });
-  }, [isCloudActive]);
+  // v0.93.0 (1d §3.6): the preference-store subscription that sent the whole settings object is retired. The
+  // preferences store sends the account keys the person changed, through the settings sink installed above.
 
   // Flush pending writes on beforeunload.
   //

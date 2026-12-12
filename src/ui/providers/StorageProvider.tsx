@@ -21,14 +21,8 @@ import {
 import { getCloudSyncDriver, endCloudSyncForSignOut } from "@ui/hooks/use-cloud-sync";
 import { useProjectStore } from "@ui/hooks/use-project-store";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
-import {
-  LocalStorageRepository,
-  setStorageNamespace,
-  getActiveStorageNamespace,
-} from "@infrastructure/persistence/local-storage-repository";
-import { clearAllLastScenarios } from "@infrastructure/persistence/scenario-memory";
-import { clearAllCollapsedSections } from "@infrastructure/persistence/section-collapse-memory";
-import { clearPreferences } from "@infrastructure/persistence/preferences-repository";
+import { getStoreWriteTarget, setStoreWriteTarget } from "@infrastructure/persistence/write-target";
+import { clearSessionViewState } from "@infrastructure/persistence/session-view-state";
 import { bumpSimulationGeneration } from "@infrastructure/simulation/simulation-cancellation";
 import { endAiSessionForSignOut } from "@app/ai-session-teardown";
 import { STORAGE_MODE_KEY, readPersistedStorageMode } from "@infrastructure/persistence/storage-mode";
@@ -51,25 +45,16 @@ interface StorageContextValue {
 const StorageContext = createContext<StorageContextValue | null>(null);
 
 /**
- * What a sign-out clears of the signed-in user's: the project list and settings in memory, and — with cloud storage
- * chosen — this browser's copy of their projects, scenario and section memory and settings: the ACTIVE namespace's,
- * which must be that user's.
+ * What a sign-out clears of the signed-in person's: the in-memory reset — the project list, the session's view state
+ * and the account's settings. v0.93.0 (ACCT26; design 1c §3.2): nothing was written to this browser for them, so
+ * nothing stored is removed here (the uid-namespace removers are retired, D92-5); `:local` is never written by it.
  *
- * ACCT26 (v0.92.2; owner ruling, 2026-12-06 (ACCT26 D5), which narrows WI-118's of 2026-10-10 and WI-113's of
- * 2026-10-16 to cloud storage): with local storage chosen, that namespace is NOT cleared — at a sign-out, a session
- * that ends on its own, or a change of user with no sign-out between. There it holds what the user saved while
- * signed in, which exists nowhere else; before v0.92.2 every sign-out deleted it. It stays where it is, never moved to
- * this browser's signed-out storage (it may also hold copies of projects other people shared, kept from an earlier
- * cloud session), and is on show again only when the same user signs in.
+ * ⚠️ Interim bridge (WP4a): `AccountProvider` (WP4b) replaces this provider and owns the sign-out order. The write
+ * target stays `signedIn` through this reset and becomes `local` only after it (1c §3.2).
  */
 function clearSignedInUserData(): void {
   useProjectStore.getState().clearAllData();
-  if (getPersistedMode() === "cloud") {
-    new LocalStorageRepository().clearAll();
-    clearAllLastScenarios();
-    clearAllCollapsedSections();
-    clearPreferences();
-  }
+  clearSessionViewState();
   usePreferencesStore.getState().clearInMemory();
 }
 
@@ -133,11 +118,19 @@ export function StorageProvider({ children }: { children: ReactNode }) {
       // until the relay's 7-day TTL. Fire-and-forget here (sync effect): the local key clear inside
       // endAiSessionForSignOut runs synchronously; the server call + any failure marker resolve async.
       void endAiSessionForSignOut();
-      setStorageNamespace("local");
-      usePreferencesStore.getState().loadPreferences();
-      if (persistedMode !== "cloud" || !isFirebaseAvailable) useProjectStore.getState().loadProjects();
     }
-    setStorageNamespace(uid ?? "local");
+    // v0.93.0 (1c §3.2): signed in, the store's writes are inert and its list comes from the account only — what this
+    // browser's signed-out storage showed before the sign-in leaves the list. At a change of person the target stays
+    // `signedIn` throughout.
+    if (uid !== null) {
+      if (followed === null) {
+        useProjectStore.getState().clearAllData();
+        clearSessionViewState();
+      }
+      setStoreWriteTarget("signedIn");
+      // 1d §3.6: the account's settings are `pending` until the first load's read answers (useCloudSync applies it).
+      if (followed !== uid) usePreferencesStore.getState().beginAccountSettings();
+    }
     // WI-113: a sign-out leaves the project list empty and the settings at Scheduler's defaults — the cleanup reset
     // both while the namespace was still the user's, and a page that re-reads them did so then, from the namespace
     // just wiped. This browser's own projects (owner ruling, 2026-10-10) and settings (owner ruling, 2026-10-15)
@@ -146,6 +139,9 @@ export function StorageProvider({ children }: { children: ReactNode }) {
     // list: useCloudSync ignores such answers. And no setting read back here is sent to the cloud: the cleanup ended
     // the session's preference sync (WI-117), and it has stopped listening before this effect runs.
     if (followedUidRef.current !== null && uid === null) {
+      // The in-memory reset first (a session that ended on its own skipped the cleanup), then the target.
+      clearSignedInUserData();
+      setStoreWriteTarget("local");
       useProjectStore.getState().loadProjects();
       usePreferencesStore.getState().loadPreferences();
     }
@@ -188,7 +184,7 @@ export function StorageProvider({ children }: { children: ReactNode }) {
       // timeout) so a reachable server is revoked before sign-out proceeds; a failure is parked for
       // retry and surfaced by AiTeardownBanner, never thrown.
       await endAiSessionForSignOut();
-      if (getActiveStorageNamespace() === "local") return;
+      if (getStoreWriteTarget() === "local") return;
       clearSignedInUserData();
     });
     return () => clearSignOutCleanup();

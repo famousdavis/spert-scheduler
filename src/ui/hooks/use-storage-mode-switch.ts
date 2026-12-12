@@ -9,8 +9,7 @@ import type { StorageMode } from "@ui/providers/StorageProvider";
 import { migrateLocalToCloud } from "@infrastructure/firebase/firestore-migration";
 import type { MigrationResult } from "@infrastructure/firebase/firestore-migration";
 import { LocalStorageRepository } from "@infrastructure/persistence/local-storage-repository";
-import { clearAllLastScenarios } from "@infrastructure/persistence/scenario-memory";
-import { clearAllCollapsedSections } from "@infrastructure/persistence/section-collapse-memory";
+import { clearSessionViewState } from "@infrastructure/persistence/session-view-state";
 import { useProjectStore } from "@ui/hooks/use-project-store";
 import { confirmDialog } from "@ui/hooks/use-confirm-store";
 
@@ -106,19 +105,10 @@ export function useStorageModeSwitch(): UseStorageModeSwitchResult {
   }, [switchMode]);
 
   const handleDiscardLocalCopy = useCallback(() => {
-    // SD-1 (v0.79.x audit): "Discard" promises to remove the cloud data FROM THIS BROWSER. While the
-    // user is signed in — true here, since the mode switch happens before any sign-out — the active
-    // namespace IS their UID, and the cloud mirror lives there (spert:project:{uid}:*), NOT in the
-    // signed-out "local" namespace. The pre-fix code cleared "local" (this browser's signed-out
-    // projects — possibly another person's) and left the UID mirror, which loadProjects then
-    // reloaded: Discard deleted the wrong data and kept the data it promised to remove. Clear the
-    // ACTIVE (UID) namespace instead and leave "local" alone; clearAll (SD-3) sweeps it by prefix,
-    // orphaned mirror copies included.
-    new LocalStorageRepository().clearAll();
-    // These already clear the ACTIVE (signed-in UID) namespace — now consistent with the line above:
-    // the UID's scenario memory and collapsed-section state go with its discarded projects.
-    clearAllLastScenarios();
-    clearAllCollapsedSections();
+    // v0.93.0 (ACCT26; 1c §3.2): nothing was written to this browser for the signed-in person — the cloud mirror is
+    // retired — so Discard removes no key (its `clearAll` of the uid namespace is retired, D92-5). It drops the
+    // in-memory list and the session's view state. ⚠️ Interim: WP4b/WP4c remove this hook with the storage choice.
+    clearSessionViewState();
     useProjectStore.getState().clearAllData();
     setConfirmDiscardOpen(false);
     switchMode("local");

@@ -153,6 +153,11 @@ export interface ImportValidationResult {
   conflicts: ConflictInfo[];
   /** Name conflicts (different id, same normalized name). Added in v0.43.0. */
   nameConflicts: ConflictInfo[];
+  /**
+   * D92-1 (v0.93.0, ruling 12): the file's projects whose id is stored in this browser but not shown — a `hidden` id.
+   * Each is imported as a copy with a fresh id, with no question and no Replace (the stored value is unidentified).
+   */
+  hiddenIds: string[];
   /** Preferences from the import file, if present and valid. */
   preferences?: UserPreferences;
   /**
@@ -443,20 +448,27 @@ function migrateAndValidateProjects(
   return { projects: validated };
 }
 
-/** Step 4a: Detect ID conflicts between imported and existing projects. */
+/**
+ * Step 4a: Detect ID conflicts between imported and existing projects. D92-1 (v0.93.0): an id in `storedIds` but not
+ * in the store is a `hidden` id — returned apart, with no existing project (the stored value may not parse).
+ */
 function detectIdConflicts(
   imported: Project[],
-  existing: Project[]
-): ConflictInfo[] {
+  existing: Project[],
+  storedIds: ReadonlySet<string>
+): { conflicts: ConflictInfo[]; hidden: string[] } {
   const existingById = new Map(existing.map((p) => [p.id, p]));
   const conflicts: ConflictInfo[] = [];
+  const hidden: string[] = [];
   for (const proj of imported) {
     const match = existingById.get(proj.id);
     if (match) {
       conflicts.push({ importedProject: proj, existingProject: match });
+    } else if (storedIds.has(proj.id)) {
+      hidden.push(proj.id);
     }
   }
-  return conflicts;
+  return { conflicts, hidden };
 }
 
 /**
@@ -476,7 +488,8 @@ function detectIdConflicts(
 function detectNameConflicts(
   imported: Project[],
   existing: Project[],
-  idConflicts: ConflictInfo[]
+  idConflicts: ConflictInfo[],
+  hiddenIds: readonly string[]
 ): ConflictInfo[] {
   const existingByNorm = new Map<string, Project>();
   for (const p of existing) {
@@ -484,9 +497,8 @@ function detectNameConflicts(
     if (norm === "") continue;
     if (!existingByNorm.has(norm)) existingByNorm.set(norm, p);
   }
-  const idConflictIds = new Set(
-    idConflicts.map((c) => c.importedProject.id)
-  );
+  // A hidden id is imported as a copy whatever its name (D92-1): no name question either.
+  const idConflictIds = new Set([...idConflicts.map((c) => c.importedProject.id), ...hiddenIds]);
   const result: ConflictInfo[] = [];
   for (const proj of imported) {
     if (idConflictIds.has(proj.id)) continue;
@@ -520,11 +532,13 @@ function validatePreferences(raw: unknown): UserPreferences | undefined {
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 /**
- * Parse, migrate, validate, and detect conflicts for an imported JSON string.
+ * Parse, migrate, validate, and detect conflicts for an imported JSON string. `storedIds` (D92-1): signed out, every
+ * id with a key under `spert:project:local:`, listed or not; signed in, none.
  */
 export function validateImport(
   jsonString: string,
-  existingProjects: Project[]
+  existingProjects: Project[],
+  storedIds: ReadonlySet<string> = new Set()
 ): ImportResult {
   if (jsonString.length > MAX_FILE_SIZE_BYTES) {
     return { success: false, error: "Import file is too large (maximum 10 MB)." };
@@ -539,11 +553,12 @@ export function validateImport(
   const migrated = migrateAndValidateProjects(envelope.projects);
   if ("success" in migrated) return migrated;
 
-  const conflicts = detectIdConflicts(migrated.projects, existingProjects);
+  const { conflicts, hidden } = detectIdConflicts(migrated.projects, existingProjects, storedIds);
   const nameConflicts = detectNameConflicts(
     migrated.projects,
     existingProjects,
-    conflicts
+    conflicts,
+    hidden
   );
 
   // Validate preferences (non-fatal if invalid)
@@ -554,6 +569,7 @@ export function validateImport(
     projects: migrated.projects,
     conflicts,
     nameConflicts,
+    hiddenIds: hidden,
     preferences,
     dependencyIssues: findDependencyIssues(migrated.projects),
   };
@@ -596,9 +612,15 @@ interface PlanContext {
   /** Every name in use, EXTENDED as copies are minted. (v0.59.13) */
   takenNames: string[];
   skipConflictDetection: boolean;
+  /** D92-1: every id stored in this browser, listed or not (signed in: none). */
+  storedIds: ReadonlySet<string>;
 }
 
-function buildPlanContext(projects: Project[], skipConflictDetection: boolean): PlanContext {
+function buildPlanContext(
+  projects: Project[],
+  skipConflictDetection: boolean,
+  storedIds: ReadonlySet<string>
+): PlanContext {
   const currentById = new Map(projects.map((p) => [p.id, p]));
   const currentByNorm = new Map<string, string>();
   for (const p of projects) {
@@ -610,7 +632,17 @@ function buildPlanContext(projects: Project[], skipConflictDetection: boolean): 
     currentByNorm,
     takenNames: projects.map((p) => p.name),
     skipConflictDetection,
+    storedIds,
   };
+}
+
+/**
+ * D92-1 (ruling 12): an id stored in this browser but not in the store is never written over — the project is planned
+ * as a copy with a fresh id, never `add` (whose save would replace the stored key) and never `drift`.
+ */
+function addUnlessHidden(proj: Project, ctx: PlanContext): PlanItem {
+  if (ctx.storedIds.has(proj.id) && !ctx.currentById.has(proj.id)) return planCopy(proj, ctx);
+  return { kind: "add", project: proj };
 }
 
 /** A replacement keeps the EXISTING project's identity. (pitfalls #7, #65) */
@@ -630,6 +662,7 @@ function planNoDecision(proj: Project, ctx: PlanContext): PlanItem {
   if (ctx.currentById.has(proj.id)) {
     return { kind: "drift", projectName: proj.name, reason: "ID conflict appeared after preview opened." };
   }
+  if (ctx.storedIds.has(proj.id)) return planCopy(proj, ctx);
   if (ctx.currentByNorm.get(normalizeProjectName(proj.name))) {
     return { kind: "drift", projectName: proj.name, reason: "Name conflict appeared after preview opened." };
   }
@@ -650,7 +683,7 @@ function planReplaceById(proj: Project, ctx: PlanContext): PlanItem {
       reason: "ID target deleted and name collision appeared — skipped to avoid clobber.",
     };
   }
-  return { kind: "add", project: proj };
+  return addUnlessHidden(proj, ctx);
 }
 
 /**
@@ -671,7 +704,7 @@ function planReplaceByName(proj: Project, decision: ConflictDecision, ctx: PlanC
       reason: "Name target gone and ID collision appeared — skipped to avoid duplicate.",
     };
   }
-  return { kind: "add", project: proj };
+  return addUnlessHidden(proj, ctx);
 }
 
 /** cloneProject regenerates every nested id and drops simulation results. (pitfall #83) */
@@ -711,10 +744,12 @@ export function planImportDecisions(args: {
   importedProjects: Project[];
   decisions: ConflictDecision[];
   skipConflictDetection: boolean;
+  /** D92-1: every id stored in this browser, listed or not (signed in: none). */
+  storedIds?: ReadonlySet<string>;
 }): ImportPlan {
   const { projects, importedProjects, decisions, skipConflictDetection } = args;
   const decisionsById = new Map(decisions.map((d) => [d.importedProjectId, d]));
-  const ctx = buildPlanContext(projects, skipConflictDetection);
+  const ctx = buildPlanContext(projects, skipConflictDetection, args.storedIds ?? new Set());
   const plan: ImportPlan = { toAdd: [], toReplace: [], toCopy: [], skipped: 0, driftSkipped: [] };
 
   for (const proj of importedProjects) {

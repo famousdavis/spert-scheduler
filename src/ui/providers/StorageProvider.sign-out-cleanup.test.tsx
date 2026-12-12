@@ -173,7 +173,30 @@ vi.mock("@infrastructure/firebase/firestore-driver", () => ({
       edges.preferenceSaves.push({ session: this.session, trials: preferences.defaultTrialCount });
       return Promise.resolve();
     }
-    dispose() {}
+
+    // v0.93.0 (ACCT26 WP4a): the first load's settings read in three states, and the account writes, over this
+    // fake's own `loadPreferences` / `savePreferences` (the hook no longer calls those two).
+    readSettings() {
+      return this.loadPreferences().then(
+        (values: Partial<UserPreferences>) => ({ state: "ready" as const, values }),
+        (error: unknown) => ({ state: "unreachable" as const, error }),
+      );
+    }
+    mergeSettings(changed: Partial<UserPreferences>) {
+      return Promise.resolve(this.savePreferences(changed as UserPreferences));
+    }
+    resetSettings(defaults: UserPreferences) {
+      return Promise.resolve(this.savePreferences(defaults));
+    }
+    appendProjectOrder() {
+      return Promise.resolve();
+    }
+    removeFromProjectOrder() {
+      return Promise.resolve();
+    }
+    writeProjectOrder() {
+      return Promise.resolve();
+    }    dispose() {}
   },
 }));
 
@@ -186,7 +209,8 @@ import { useNotificationStore } from "@ui/hooks/use-notification-store";
 import { useConfirmStore } from "@ui/hooks/use-confirm-store";
 import { ConfirmHost } from "@ui/components/ConfirmHost";
 import { ThemeToggleButton } from "@ui/components/ThemeToggleButton";
-import { setStorageNamespace, LocalStorageRepository } from "@infrastructure/persistence/local-storage-repository";
+import { LocalStorageRepository } from "@infrastructure/persistence/local-storage-repository";
+import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import { savePreferences } from "@infrastructure/persistence/preferences-repository";
 import { createProject } from "@app/api/project-service";
 import { DEFAULT_USER_PREFERENCES } from "@domain/models/types";
@@ -338,7 +362,7 @@ const savesAfter = (from: number) => edges.preferenceSaves.slice(from);
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
   _resetSignOutFlagsForTests();
   edges.emit = null;
   edges.current = null;
@@ -442,7 +466,7 @@ const USERS_SETTINGS: Partial<UserPreferences> = {
 
 /** Settings kept in this browser for use without signing in. */
 function seedSignedOutSettings() {
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
   savePreferences(SIGNED_OUT_SETTINGS);
 }
 
@@ -458,7 +482,8 @@ describe("WI-113: after a sign-out, this browser's signed-out settings are in us
     renderApp("cloud");
     await settle();
     await signedInWithHeart();
-    expect(settingsInUse()).toMatchObject(USERS_SETTINGS);
+    // v0.93.0 (E7): `theme` is per-device — signed in, it is this browser's, never the account's.
+    expect(settingsInUse()).toMatchObject({ ...USERS_SETTINGS, theme: SIGNED_OUT_SETTINGS.theme });
     const before = edges.preferenceSaves.length;
 
     await signOut();
@@ -477,7 +502,8 @@ describe("WI-113: after a sign-out, this browser's signed-out settings are in us
     renderApp("cloud", "/settings");
     await settle();
     await signedInWithHeart();
-    expect(settingsInUse()).toMatchObject(USERS_SETTINGS);
+    // v0.93.0 (E7): `theme` is per-device — signed in, it is this browser's, never the account's.
+    expect(settingsInUse()).toMatchObject({ ...USERS_SETTINGS, theme: SIGNED_OUT_SETTINGS.theme });
     const before = edges.preferenceSaves.length;
 
     await signOut();

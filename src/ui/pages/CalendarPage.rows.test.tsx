@@ -33,7 +33,7 @@ import { CalendarPage } from "./CalendarPage";
 import { useProjectStore } from "@ui/hooks/use-project-store";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 import { createProject } from "@app/api/project-service";
-import { setStorageNamespace } from "@infrastructure/persistence/local-storage-repository";
+import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import { DEFAULT_USER_PREFERENCES, type Holiday, type Project } from "@domain/models/types";
 import { scrollIntoViewCallLog } from "../../test-stubs";
 
@@ -95,7 +95,7 @@ function endCloudFirstLoad(projects: Project[]) {
 
 beforeEach(() => {
   localStorage.clear();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
   storage.mode = "local";
   storage.storageReady = true;
   nager.fetchAvailableCountries.mockClear();
@@ -112,7 +112,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
 });
 
 describe("WI-174: every calendar is one line, closed", () => {

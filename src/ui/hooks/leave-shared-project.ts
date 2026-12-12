@@ -9,6 +9,7 @@ import { cloudSyncBus } from "@infrastructure/persistence/sync-bus";
 import { LEAVE_REASONS } from "@infrastructure/firebase/leave-reasons";
 import { clearLeaving, markLeaving } from "@ui/hooks/leaving-projects";
 import { leaveRefusedMessage, leftNotice } from "@ui/helpers/leave-words";
+import { projectOrderSink } from "@ui/account/sinks";
 
 export type LeaveResult = { ok: true } | { ok: false; message: string };
 
@@ -17,8 +18,8 @@ export type LeaveResult = { ok: true } | { ok: false; message: string };
  * project's Sharing section (v0.92.1, A-01).
  *
  * In order: the leaving mark → the transaction (`FirestoreDriver.leaveProject`) → on success, the pending
- * save cancelled, the project taken off the list, its listener stopped and the notice shown; on refusal,
- * nothing removed and nothing cancelled (a pending save still lands, since the user is still a member).
+ * save cancelled, the project taken off the list and the account's order, its listener stopped and the notice shown;
+ * on refusal, nothing removed and nothing cancelled (a pending save still lands, since the user is still a member).
  * The mark is cleared when the write settles, either way.
  *
  * Without a driver it is refused with "something went wrong": it used to call `driver?.leaveProject`,
@@ -37,6 +38,8 @@ export async function leaveSharedProject(project: { id: string; name: string }):
     if (!outcome.ok) return { ok: false, message: leaveRefusedMessage(project.name, outcome.reason) };
     driver.cancelPendingSave(project.id);
     useProjectStore.getState().removeProjectLocally(project.id);
+    // v0.93.0 (1c §3.9): the project leaves the account's `projectOrder` too.
+    projectOrderSink().remove(project.id);
     cloudSyncBus.emitLeft(project.id);
     toast.success(leftNotice(project.name));
     return { ok: true };

@@ -5,8 +5,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   LocalStorageRepository,
+  STORAGE_FULL_MESSAGE,
+  StorageQuotaError,
+  isCloudCopy,
   stripSimulationSamples,
 } from "./local-storage-repository";
+import { STORAGE_FULL_WITH_HOLDS } from "@ui/account/words";
 import type { Project, SimulationRun } from "@domain/models/types";
 import { SCHEMA_VERSION } from "@domain/models/types";
 
@@ -152,176 +156,76 @@ describe("LocalStorageRepository", () => {
     const freshRepo = new LocalStorageRepository();
     expect(freshRepo.list()).toEqual(["p2", "p1"]);
   });
-
-  describe("clearAll", () => {
-    it("removes every indexed project and the index itself", () => {
-      repo.save(makeProject({ id: "p1" }));
-      repo.save(makeProject({ id: "p2", name: "Second" }));
-      repo.save(makeProject({ id: "p3", name: "Third" }));
-
-      repo.clearAll();
-
-      expect(localStorage.getItem("spert:project:local:p1")).toBeNull();
-      expect(localStorage.getItem("spert:project:local:p2")).toBeNull();
-      expect(localStorage.getItem("spert:project:local:p3")).toBeNull();
-      expect(localStorage.getItem("spert:project-index:local")).toBeNull();
-      expect(repo.list()).toEqual([]);
-      expect(repo.load("p1")).toBeNull();
-    });
-
-    it("is idempotent on an empty repo", () => {
-      expect(() => repo.clearAll()).not.toThrow();
-      expect(repo.list()).toEqual([]);
-    });
-
-    it("does not touch non-project keys", () => {
-      repo.save(makeProject({ id: "p1" }));
-      // v0.45.3 — preferences and scenario memory are themselves UID-namespaced
-      // (`:local` under the default namespace). The repo's clearAll must leave
-      // them untouched; only project keys belong to its responsibility.
-      localStorage.setItem("spert:user-preferences:local", "{\"theme\":\"dark\"}");
-      localStorage.setItem("spert-scheduler:active-scenarios:local", "{\"p1\":\"s1\"}");
-      localStorage.setItem("spert:storage-mode", "cloud");
-      localStorage.setItem("spert_firstRun_seen", "1");
-
-      repo.clearAll();
-
-      expect(localStorage.getItem("spert:user-preferences:local")).toBe(
-        "{\"theme\":\"dark\"}"
-      );
-      expect(localStorage.getItem("spert-scheduler:active-scenarios:local")).toBe(
-        "{\"p1\":\"s1\"}"
-      );
-      expect(localStorage.getItem("spert:storage-mode")).toBe("cloud");
-      expect(localStorage.getItem("spert_firstRun_seen")).toBe("1");
-    });
-  });
 });
 
-describe("CI-5/SD-3 — resilient cloud mirror and orphan sweep (v0.79.x audit)", () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
+/**
+ * v0.93.0 (ACCT26; design 1c §10 #13, BUILD-PLAN brief item 5): the storage-full line is APPROVED-WORDS #13 only while
+ * projects are held for an account — a project key under a namespace other than `local`, or a hold — and today's line
+ * otherwise. Falsifier: `storageFullMessage` returns #13 always → the "no holds" case goes red; returns today's line
+ * always → both held cases go red.
+ */
+describe("the storage-full words (v0.93.0, #13)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
   });
 
-  it("saveCloudMirror caches a normal project, indexes it, and returns true", () => {
-    const repo = new LocalStorageRepository("uid-X");
-    expect(repo.saveCloudMirror(makeProject({ id: "m" }))).toBe(true);
-    expect(repo.load("m")).not.toBeNull();
-    expect(localStorage.getItem("spert:project-index:uid-X")).toBe(JSON.stringify(["m"]));
-  });
-
-  it("CI-5: saveCloudMirror skips an oversized document — returns false and writes nothing", () => {
-    const repo = new LocalStorageRepository("uid-X");
-    const huge = makeProject({ id: "big", name: "x".repeat(2_000_001) });
-    expect(repo.saveCloudMirror(huge)).toBe(false);
-    expect(localStorage.getItem("spert:project:uid-X:big")).toBeNull();
-    expect(localStorage.getItem("spert:project-index:uid-X")).toBeNull();
-  });
-
-  it("CI-5: saveCloudMirror swallows a quota error — returns false and does not throw", () => {
-    const repo = new LocalStorageRepository("uid-X");
+  function saveRefused(): unknown {
     const realSet = Storage.prototype.setItem;
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
-      if (key.startsWith("spert:project:uid-X:")) throw new DOMException("full", "QuotaExceededError");
+      if (key === "spert:project:local:full") throw new DOMException("full", "QuotaExceededError");
       realSet.call(this, key, value);
     });
-    let result: boolean | undefined;
-    expect(() => {
-      result = repo.saveCloudMirror(makeProject({ id: "q" }));
-    }).not.toThrow();
-    expect(result).toBe(false);
+    try {
+      new LocalStorageRepository().save(makeProject({ id: "full" }));
+    } catch (e) {
+      return e;
+    }
+    return null;
+  }
+
+  it("no projects held for an account: today's line", () => {
+    localStorage.setItem("spert:project:local:mine", JSON.stringify(makeProject({ id: "mine" })));
+    const e = saveRefused();
+    expect(e).toBeInstanceOf(StorageQuotaError);
+    expect((e as Error).message).toBe(STORAGE_FULL_MESSAGE);
   });
 
-  it("SD-3: replaceIndex sweeps a UID-namespace data key the cloud no longer names — indexed or orphaned", () => {
-    const repo = new LocalStorageRepository("uid-X");
-    repo.save(makeProject({ id: "a" }));
-    repo.save(makeProject({ id: "b", name: "B", owner: "uid-X" }));
-    // An orphan the index never named — a stale mirror copy from an earlier cloud answer.
-    localStorage.setItem("spert:project:uid-X:orphan", JSON.stringify(makeProject({ id: "orphan", owner: "uid-Y" })));
-
-    repo.replaceIndex(["a"]);
-
-    expect(localStorage.getItem("spert:project:uid-X:a")).not.toBeNull();
-    expect(localStorage.getItem("spert:project:uid-X:b")).toBeNull();
-    expect(localStorage.getItem("spert:project:uid-X:orphan")).toBeNull();
-    expect(localStorage.getItem("spert:project-index:uid-X")).toBe(JSON.stringify(["a"]));
+  it("a project key an earlier release wrote under a uid: #13", () => {
+    localStorage.setItem("spert:project:uid-A:p", "{}");
+    expect((saveRefused() as Error).message).toBe(STORAGE_FULL_WITH_HOLDS);
   });
 
-  it("SD-3: replaceIndex never sweeps the signed-out namespace — an unlisted key there may be recoverable (WI-130)", () => {
-    const repo = new LocalStorageRepository("local");
-    localStorage.setItem("spert:project:local:x", JSON.stringify(makeProject({ id: "x" })));
-
-    repo.replaceIndex(["y"]); // y is not stored; x is unlisted but must survive
-
-    expect(localStorage.getItem("spert:project:local:x")).not.toBeNull();
-  });
-
-  it("SD-3: clearAll sweeps an unindexed orphan in a UID namespace", () => {
-    const repo = new LocalStorageRepository("uid-X");
-    repo.save(makeProject({ id: "a", owner: "uid-X" }));
-    localStorage.setItem("spert:project:uid-X:orphan", JSON.stringify(makeProject({ id: "orphan", owner: "uid-Y" })));
-
-    repo.clearAll();
-
-    expect(localStorage.getItem("spert:project:uid-X:a")).toBeNull();
-    expect(localStorage.getItem("spert:project:uid-X:orphan")).toBeNull();
-    expect(localStorage.getItem("spert:project-index:uid-X")).toBeNull();
+  it("a hold the account layer wrote: #13", () => {
+    localStorage.setItem("spert-scheduler:acct:hold:uid-A:h1", "{}");
+    expect((saveRefused() as Error).message).toBe(STORAGE_FULL_WITH_HOLDS);
   });
 });
 
 /**
- * ACCT26 hotfix 2 (v0.92.3): in a signed-in (uid) namespace only a proven cloud copy is removed: a stored value that
- * parses as an object with a non-empty string `owner`. Every create in local storage leaves `owner` null, and an honest
- * cloud document always carries one, so anything else may be the only copy of what the user made here.
+ * ACCT26 hotfix 2 (v0.92.3) named a value with a non-empty string `owner` a cloud copy (`isCloudCopy`). v0.93.0
+ * deletes the two removers that used it (the cloud answer's sweep and `clearAll` of a uid namespace, D92-5); the
+ * predicate stays, as the owner-string rule the account phase reads. These rows are v0.92.3's own, asked of the
+ * predicate instead of the removers: "removed" there is "a cloud copy" here. Falsifiers (WP4a report): v0.92.3's own
+ * K5 (`return false`) and K3 (`owner !== null`) → the owner rows go red.
  */
-describe("ACCT26 v0.92.3 — a signed-in user's storage keeps what they made in local storage", () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  const STORED: [string, "kept" | "removed", string][] = [
-    ["owner null (made in local storage)", "kept", JSON.stringify(makeProject({ id: "k", owner: null }))],
-    ["owner absent", "kept", JSON.stringify({ ...makeProject({ id: "k" }), owner: undefined })],
-    ["owner an empty string", "kept", JSON.stringify({ ...makeProject({ id: "k" }), owner: "" })],
-    ["a value that is not an object", "kept", "42"],
-    ["a value that will not parse", "kept", "{not json"],
-    ["owner this user (their cloud copy)", "removed", JSON.stringify(makeProject({ id: "k", owner: "uid-X" }))],
-    ["owner another user (a shared copy)", "removed", JSON.stringify(makeProject({ id: "k", owner: "uid-Y" }))],
+describe("ACCT26 v0.92.3 — isCloudCopy, the owner-string predicate", () => {
+  const STORED: [string, boolean, string][] = [
+    ["owner null (made in local storage)", false, JSON.stringify(makeProject({ id: "k", owner: null }))],
+    ["owner absent", false, JSON.stringify({ ...makeProject({ id: "k" }), owner: undefined })],
+    ["owner an empty string", false, JSON.stringify({ ...makeProject({ id: "k" }), owner: "" })],
+    ["a value that is not an object", false, "42"],
+    ["a value that will not parse", false, "{not json"],
+    ["owner this user (their cloud copy)", true, JSON.stringify(makeProject({ id: "k", owner: "uid-X" }))],
+    ["owner another user (a shared copy)", true, JSON.stringify(makeProject({ id: "k", owner: "uid-Y" }))],
   ];
-  const KEY = "spert:project:uid-X:k";
 
-  it.each(STORED)("replaceIndex, for a key the cloud does not name: %s is %s", (_label, expected, raw) => {
-    localStorage.setItem(KEY, raw);
-    localStorage.setItem("spert:project-index:uid-X", JSON.stringify(["k"]));
-
-    new LocalStorageRepository("uid-X").replaceIndex(["other"]);
-
-    expect(localStorage.getItem(KEY) === null ? "removed" : "kept").toBe(expected);
-    // The index is the cloud's, as before: a kept key is not listed.
-    expect(localStorage.getItem("spert:project-index:uid-X")).toBe(JSON.stringify(["other"]));
+  it.each(STORED)("%s: a cloud copy is %s", (_label, expected, raw) => {
+    expect(isCloudCopy(raw)).toBe(expected);
   });
 
-  it.each(STORED)("clearAll: %s is %s", (_label, expected, raw) => {
-    localStorage.setItem(KEY, raw);
-    localStorage.setItem("spert:project-index:uid-X", JSON.stringify(["k"]));
-
-    new LocalStorageRepository("uid-X").clearAll();
-
-    expect(localStorage.getItem(KEY) === null ? "removed" : "kept").toBe(expected);
-    expect(localStorage.getItem("spert:project-index:uid-X")).toBeNull();
-  });
-
-  it("clearAll in this browser's signed-out storage still removes every project, whatever its owner", () => {
-    localStorage.setItem("spert:project:local:a", JSON.stringify(makeProject({ id: "a", owner: null })));
-    localStorage.setItem("spert:project:local:b", "{not json");
-
-    new LocalStorageRepository("local").clearAll();
-
-    expect(localStorage.getItem("spert:project:local:a")).toBeNull();
-    expect(localStorage.getItem("spert:project:local:b")).toBeNull();
+  it("an absent key is not a cloud copy", () => {
+    expect(isCloudCopy(null)).toBe(false);
   });
 });
 

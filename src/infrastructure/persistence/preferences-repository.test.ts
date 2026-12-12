@@ -6,14 +6,10 @@ import { describe, it, expect, beforeEach } from "vitest";
 import {
   loadPreferences,
   savePreferences,
-  clearPreferences,
   migrateLegacyPreferencesToLocal,
   _resetLegacyPreferencesMigrationForTests,
   _resetRetainedPreferencesForTests,
 } from "./preferences-repository";
-import {
-  setStorageNamespace,
-} from "./local-storage-repository";
 import { DEFAULT_USER_PREFERENCES } from "@domain/models/types";
 import type { UserPreferences } from "@domain/models/types";
 import { UserPreferencesSchema } from "@domain/schemas/preferences.schema";
@@ -24,7 +20,6 @@ const LEGACY_STORAGE_KEY = "spert:user-preferences";
 
 beforeEach(() => {
   localStorage.clear();
-  setStorageNamespace("local");
   // WI-68: the retained-values map is module state and outlives
   // `localStorage.clear()`, so a value retained by one test would otherwise be
   // written back by the next test's save.
@@ -178,93 +173,33 @@ describe("UserPreferencesSchema workDays validation", () => {
   });
 });
 
-describe("clearPreferences", () => {
-  it("removes the stored preferences key", () => {
-    savePreferences({
-      ...DEFAULT_USER_PREFERENCES,
-      defaultTrialCount: 12345,
-    });
-    expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
+// `clearPreferences` is retired in v0.93.0: its one caller removed a signed-in user's `:{uid}` settings at a cloud-mode
+// sign-out, and nothing is written under a uid any more (design 1c §3.2; 1d §3.6).
 
-    clearPreferences();
-
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-  });
-
-  it("causes loadPreferences to return defaults afterwards", () => {
-    savePreferences({
-      ...DEFAULT_USER_PREFERENCES,
-      defaultTrialCount: 99999,
-    });
-
-    clearPreferences();
-
-    expect(loadPreferences()).toEqual(DEFAULT_USER_PREFERENCES);
-  });
-
-  it("is idempotent when the key is already absent", () => {
-    expect(() => clearPreferences()).not.toThrow();
-    expect(loadPreferences()).toEqual(DEFAULT_USER_PREFERENCES);
-  });
-});
-
-describe("UID namespacing (v0.45.3)", () => {
-  beforeEach(() => {
-    setStorageNamespace("local");
-  });
-
-  it("default namespace writes to the :local key", () => {
+// Falsifier (WP4a report): the key under a uid instead of "local" → both go red.
+describe("namespacing (v0.45.3; v0.93.0 fixed at :local)", () => {
+  it("writes to the :local key", () => {
     savePreferences({ ...DEFAULT_USER_PREFERENCES, defaultTrialCount: 12345 });
     expect(localStorage.getItem("spert:user-preferences:local")).not.toBeNull();
     // Unscoped legacy key is NOT written
     expect(localStorage.getItem("spert:user-preferences")).toBeNull();
   });
 
-  it("UID namespace writes to the :{uid} key, isolated from :local", () => {
-    setStorageNamespace("uid-A");
-    savePreferences({ ...DEFAULT_USER_PREFERENCES, defaultTrialCount: 7777 });
-
-    expect(localStorage.getItem("spert:user-preferences:uid-A")).not.toBeNull();
-    expect(localStorage.getItem("spert:user-preferences:local")).toBeNull();
-  });
-
-  it("cross-namespace isolation: A's prefs are not visible to B", () => {
-    setStorageNamespace("uid-A");
-    savePreferences({ ...DEFAULT_USER_PREFERENCES, defaultTrialCount: 11111 });
-
-    setStorageNamespace("uid-B");
-    // B sees defaults — uid-A's data is structurally inaccessible
-    expect(loadPreferences().defaultTrialCount).toBe(
-      DEFAULT_USER_PREFERENCES.defaultTrialCount,
+  it("a uid's key an earlier release wrote is never read, and never written", () => {
+    localStorage.setItem(
+      "spert:user-preferences:uid-A",
+      JSON.stringify({ ...DEFAULT_USER_PREFERENCES, defaultTrialCount: 11111 })
     );
-
-    // Switching back to A still sees A's data
-    setStorageNamespace("uid-A");
-    expect(loadPreferences().defaultTrialCount).toBe(11111);
-  });
-
-  it("clearPreferences only clears the active namespace", () => {
-    setStorageNamespace("uid-A");
-    savePreferences({ ...DEFAULT_USER_PREFERENCES, defaultTrialCount: 11111 });
-
-    setStorageNamespace("uid-B");
+    expect(loadPreferences().defaultTrialCount).toBe(DEFAULT_USER_PREFERENCES.defaultTrialCount);
+    const before = localStorage.getItem("spert:user-preferences:uid-A");
     savePreferences({ ...DEFAULT_USER_PREFERENCES, defaultTrialCount: 22222 });
-
-    // B clears their own namespace
-    clearPreferences();
-    expect(localStorage.getItem("spert:user-preferences:uid-B")).toBeNull();
-
-    // A's data is untouched
-    expect(localStorage.getItem("spert:user-preferences:uid-A")).not.toBeNull();
-    setStorageNamespace("uid-A");
-    expect(loadPreferences().defaultTrialCount).toBe(11111);
+    expect(localStorage.getItem("spert:user-preferences:uid-A")).toBe(before);
   });
 });
 
 describe("legacy-key migration (v0.45.3)", () => {
   beforeEach(() => {
     localStorage.clear();
-    setStorageNamespace("local");
     _resetLegacyPreferencesMigrationForTests();
   });
 

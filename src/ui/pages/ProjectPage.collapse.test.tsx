@@ -56,8 +56,8 @@ import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 import { createProject, createActivity, createScenario } from "@app/api/project-service";
 import { addMilestone } from "@app/api/milestone-service";
 import { addBand } from "@app/api/band-service";
-import { setStorageNamespace } from "@infrastructure/persistence/local-storage-repository";
-import { clearAllCollapsedSections } from "@infrastructure/persistence/section-collapse-memory";
+import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
+import { clearSessionViewState } from "@infrastructure/persistence/session-view-state";
 import {
   DEFAULT_USER_PREFERENCES,
   type Activity,
@@ -165,14 +165,15 @@ const releaseTask = () => act(() => new Promise<void>((r) => setTimeout(r, 0)));
 
 beforeEach(() => {
   localStorage.clear();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
+  clearSessionViewState();
   useProjectStore.setState({ projects: [], loadError: false, undoStack: [], redoStack: [] });
   usePreferencesStore.setState({ preferences: { ...DEFAULT_USER_PREFERENCES } });
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
 });
 
 describe("the activity grid's bar", () => {
@@ -403,23 +404,26 @@ describe("the validation summary's jump", () => {
 });
 
 describe("remembered per user and per project", () => {
+  // v0.93.0 (ruling 14): signed in, the collapse lives in the session's memory, never in a key, and the sign-out reset
+  // starts a new session. Falsifier: tag the toggle by project alone (drop `session`) → Y sees X's collapse.
   it("user X's collapse is not user Y's, although sign-out and sign-in happen in place", () => {
     const p = projectOf();
-    setStorageNamespace("uid-X");
+    setStoreWriteTarget("signedIn");
     renderPage(p);
     fireEvent.click(bar());
-    expect(localStorage.getItem("spert-scheduler:collapsed-sections:uid-X")).toContain(p.id);
+    expect(bar()).toHaveAttribute("aria-expanded", "false");
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("spert-scheduler:collapsed-sections"))).toEqual([]);
 
-    // Sign-out, in StorageProvider's order: the store zeroed, X's keys cleared, then the namespace
-    // back to local. No navigation: the page stays mounted.
+    // Sign-out: the store zeroed and the session's view state reset, then the target back to local. No
+    // navigation: the page stays mounted.
     act(() => {
       useProjectStore.setState({ projects: [] });
-      clearAllCollapsedSections();
-      setStorageNamespace("local");
+      clearSessionViewState();
+      setStoreWriteTarget("local");
     });
     // Sign-in as Y, who can open the same project.
     act(() => {
-      setStorageNamespace("uid-Y");
+      setStoreWriteTarget("signedIn");
       useProjectStore.setState({ projects: [p] });
     });
 

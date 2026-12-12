@@ -7,6 +7,7 @@ import type { ConflictInfo } from "@app/api/export-import-service";
 import { useImportState, type UseImportStateResult } from "@ui/hooks/use-import-state";
 import { importDoneBanner } from "@ui/helpers/import-banner";
 import { CLOUD_PROJECT_IMPORT_WAIT_NOTE } from "@ui/helpers/cloud-create-gate";
+import { importAsCopiesLine } from "@ui/account/words";
 
 interface ImportSectionProps {
   projects: Project[];
@@ -258,6 +259,12 @@ export function ImportPanel({ flow, pickedFromToolbar = false }: ImportPanelProp
                       </li>
                     ))}
                 </ul>
+                {/* D92-1 (v0.93.0, ruling 12): one line for every file project whose id is stored here but not shown. */}
+                {importState.hiddenIds.length > 0 && (
+                  <p role="note" className="mt-2 text-sm text-green-800 dark:text-green-200">
+                    {importAsCopiesLine(importState.hiddenIds.length)}
+                  </p>
+                )}
               </div>
             )}
 

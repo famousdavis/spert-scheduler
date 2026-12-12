@@ -29,16 +29,12 @@ import {
 import { db } from "./firebase";
 import { sanitizeForFirestore } from "./firestore-sanitize";
 import type { UserPreferences } from "@domain/models/types";
-import { readPreferencesPerField } from "@infrastructure/persistence/preferences-repository";
+import { PER_DEVICE_KEYS, readPreferencesPerField } from "@infrastructure/persistence/preferences-repository";
 
 export const SETTINGS_COL = "spertscheduler_settings";
 
-/** Kept in this browser only, signed in or out (ruling 49, E7). */
-export const PER_DEVICE_KEYS = [
-  "theme",
-  "suppressLocalStorageWarning",
-  "storeFullSimulationData",
-] as const satisfies readonly (keyof UserPreferences)[];
+/** Kept in this browser only, signed in or out (ruling 49, E7). One list, in `preferences-repository.ts`. */
+export { PER_DEVICE_KEYS };
 
 /** The optional account keys absent from the defaults: a reset deletes them (1d §3.6 "Reset"). */
 export const RESET_DELETED_KEYS = [

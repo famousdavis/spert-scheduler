@@ -163,7 +163,30 @@ vi.mock("@infrastructure/firebase/firestore-driver", () => ({
     savePreferences() {
       return Promise.resolve();
     }
-    dispose() {}
+
+    // v0.93.0 (ACCT26 WP4a): the first load's settings read in three states, and the account writes, over this
+    // fake's own `loadPreferences` / `savePreferences` (the hook no longer calls those two).
+    readSettings() {
+      return this.loadPreferences().then(
+        (values: Partial<UserPreferences>) => ({ state: "ready" as const, values }),
+        (error: unknown) => ({ state: "unreachable" as const, error }),
+      );
+    }
+    mergeSettings() {
+      return Promise.resolve(this.savePreferences());
+    }
+    resetSettings() {
+      return Promise.resolve(this.savePreferences());
+    }
+    appendProjectOrder() {
+      return Promise.resolve();
+    }
+    removeFromProjectOrder() {
+      return Promise.resolve();
+    }
+    writeProjectOrder() {
+      return Promise.resolve();
+    }    dispose() {}
   },
 }));
 
@@ -187,7 +210,7 @@ import { useProjectStore } from "@ui/hooks/use-project-store";
 import { useNotificationStore } from "@ui/hooks/use-notification-store";
 import { useConfirmStore } from "@ui/hooks/use-confirm-store";
 import { ConfirmHost } from "@ui/components/ConfirmHost";
-import { setStorageNamespace } from "@infrastructure/persistence/local-storage-repository";
+import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import { createProject } from "@app/api/project-service";
 import { serializeExport } from "@app/api/export-import-service";
 import { ProjectsPage } from "./ProjectsPage";
@@ -418,7 +441,7 @@ async function pickImportFile(projectName: string) {
 
 beforeEach(() => {
   localStorage.clear();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
   _resetSignOutFlagsForTests();
   edges.emit = null;
   edges.loads.length = 0;
