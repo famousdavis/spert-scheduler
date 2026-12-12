@@ -106,7 +106,30 @@ vi.mock("@infrastructure/firebase/firestore-driver", () => ({
     savePreferences() {
       return Promise.resolve();
     }
-    dispose() {}
+
+    // v0.93.0 (ACCT26 WP4a): the first load's settings read in three states, and the account writes, over this
+    // fake's own `loadPreferences` / `savePreferences` (the hook no longer calls those two).
+    readSettings() {
+      return this.loadPreferences().then(
+        (values: Partial<UserPreferences>) => ({ state: "ready" as const, values }),
+        (error: unknown) => ({ state: "unreachable" as const, error }),
+      );
+    }
+    mergeSettings() {
+      return Promise.resolve(this.savePreferences());
+    }
+    resetSettings() {
+      return Promise.resolve(this.savePreferences());
+    }
+    appendProjectOrder() {
+      return Promise.resolve();
+    }
+    removeFromProjectOrder() {
+      return Promise.resolve();
+    }
+    writeProjectOrder() {
+      return Promise.resolve();
+    }    dispose() {}
   },
 }));
 
@@ -114,7 +137,7 @@ import { AuthProvider, useAuth, _resetSignOutFlagsForTests } from "@ui/providers
 import { StorageProvider, useStorage } from "@ui/providers/StorageProvider";
 import { useCloudSync } from "@ui/hooks/use-cloud-sync";
 import { useProjectStore } from "@ui/hooks/use-project-store";
-import { setStorageNamespace } from "@infrastructure/persistence/local-storage-repository";
+import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import { createProject } from "@app/api/project-service";
 import { ProjectsPage } from "./ProjectsPage";
 
@@ -228,7 +251,7 @@ function expectEmpty() {
 
 beforeEach(() => {
   localStorage.clear();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
   _resetSignOutFlagsForTests();
   firebase.emit = null;
   firebase.loads.length = 0;

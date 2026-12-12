@@ -43,20 +43,17 @@ vi.mock("firebase/firestore", async () => (await import("@ui/account/tests/fakes
 import { fakeFirestore, isDeleteField, settingsPath } from "@ui/account/tests/fakes/firestore";
 import { FirestoreDriver } from "../firebase/firestore-driver";
 import {
+  activePreferencesNamespace,
   loadPreferences,
   savePreferences,
-  clearPreferences,
   clearRetainedPreferences,
   _resetRetainedPreferencesForTests,
 } from "./preferences-repository";
-import {
-  setStorageNamespace,
-  getActiveStorageNamespace,
-} from "./local-storage-repository";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 
 const UID = "uid-forward-compat";
-const STORAGE_KEY = `spert:user-preferences:${UID}`;
+// v0.93.0: this browser's settings live under `:local` only, signed in or out (1d §3.6).
+const STORAGE_KEY = "spert:user-preferences:local";
 
 /**
  * A value this copy's enum rejects, standing in for one only a NEWER release knows.
@@ -134,11 +131,6 @@ async function readCloud(driver: FirestoreDriver): Promise<Partial<UserPreferenc
 
 beforeEach(() => {
   localStorage.clear();
-  // Production arrangement: `StorageProvider` sets the storage namespace to the
-  // signed-in UID, and `useCloudSync` builds the driver with the SAME uid. The
-  // shared retained map is keyed by that one string — this test relies on it,
-  // and asserts it below.
-  setStorageNamespace(UID);
   _resetRetainedPreferencesForTests();
   fakeFirestore.reset();
   fakeFirestore.ctl.uid = UID;
@@ -146,10 +138,12 @@ beforeEach(() => {
   usePreferencesStore.getState().clearInMemory();
 });
 
-describe("WI-68 · the storage namespace and the driver uid are the same key", () => {
-  it("so one retained map serves both sides", () => {
-    expect(getActiveStorageNamespace()).toBe(UID);
-    expect(new FirestoreDriver(UID)).toBeDefined();
+describe("WI-68 · the retained map is this browser's only (v0.93.0)", () => {
+  // Until v0.92.3 the storage namespace was the signed-in uid and the driver shared its retained map. v0.93.0 keeps
+  // no retained map on the account side (its writes are merges of the changed keys only), so the local side's key is
+  // always "local".
+  it("the local side is keyed 'local'", () => {
+    expect(activePreferencesNamespace()).toBe("local");
   });
 });
 
@@ -352,19 +346,18 @@ describe("WI-68 · RESET clears the retained values too", () => {
     expect(stored.theme).toBe("dark");
   });
 
-  it("sign-out cleanup clears them as well", () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(storedWith({ defaultDistributionType: UNKNOWN_VALUE }))
-    );
-    loadPreferences();
+  // v0.93.0 (1d §3.6): a sign-out's reset never writes `:local`, so it no longer clears this browser's retained values
+  // (`clearPreferences`, which removed a uid's settings, is retired). Falsifier: `clearInMemory` writes the defaults.
+  it("a sign-out's in-memory reset writes nothing, and the unreadable value stays retained", () => {
+    const stored = JSON.stringify(storedWith({ defaultDistributionType: UNKNOWN_VALUE }));
+    localStorage.setItem(STORAGE_KEY, stored);
+    usePreferencesStore.getState().loadPreferences();
 
-    clearPreferences();
-    savePreferences({ ...DEFAULT_USER_PREFERENCES });
+    usePreferencesStore.getState().clearInMemory();
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(stored);
 
-    expect(readStored().defaultDistributionType).toBe(
-      DEFAULT_USER_PREFERENCES.defaultDistributionType
-    );
+    savePreferences({ ...loadPreferences(), defaultTrialCount: 30000 }, ["defaultTrialCount"]);
+    expect(readStored().defaultDistributionType).toBe(UNKNOWN_VALUE);
   });
 });
 
@@ -406,26 +399,18 @@ describe("WI-68 · consequences of the per-field read", () => {
     expect(loaded.dateFormat).toBe("DD/MM/YYYY");
   });
 
-  it("retained values are namespaced — one user's cannot reach another's save", () => {
+  it("retained values are namespaced — clearing another namespace's leaves this browser's intact", () => {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify(storedWith({ defaultDistributionType: UNKNOWN_VALUE }))
     );
     loadPreferences();
 
-    setStorageNamespace("uid-other");
+    clearRetainedPreferences("uid-other");
     savePreferences({ ...DEFAULT_USER_PREFERENCES });
 
-    const other = JSON.parse(
-      localStorage.getItem("spert:user-preferences:uid-other")!
-    ) as Record<string, unknown>;
-    expect(other.defaultDistributionType).toBe(
-      DEFAULT_USER_PREFERENCES.defaultDistributionType
-    );
-
-    // And the first user's is still intact.
-    setStorageNamespace(UID);
-    clearRetainedPreferences("nobody");
     expect(readStored().defaultDistributionType).toBe(UNKNOWN_VALUE);
+    // Nothing is written under a uid (v0.93.0).
+    expect(localStorage.getItem("spert:user-preferences:uid-other")).toBeNull();
   });
 });

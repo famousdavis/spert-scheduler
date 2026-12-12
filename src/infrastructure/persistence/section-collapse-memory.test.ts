@@ -6,21 +6,22 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   isSectionCollapsed,
   setSectionCollapsed,
-  clearAllCollapsedSections,
 } from "./section-collapse-memory";
-import { setStorageNamespace } from "./local-storage-repository";
+import { setStoreWriteTarget } from "./write-target";
+import { clearSessionViewState } from "./session-view-state";
 
 const KEY = "spert-scheduler:collapsed-sections:local";
 const stored = () => localStorage.getItem(KEY);
 
 beforeEach(() => {
   localStorage.clear();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
+  clearSessionViewState();
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
 });
 
 describe("section collapse memory", () => {
@@ -65,17 +66,24 @@ describe("section collapse memory", () => {
     expect(JSON.parse(stored()!)).toEqual({ p1: ["grid"] });
   });
 
-  it("keeps each signed-in user's memory apart, and clears only the active one", () => {
-    setStorageNamespace("uid-A");
+  // v0.93.0 (ruling 14): signed in, the session's memory, never a key; a sign-out reset forgets it. Replaces v0.71.0's
+  // per-uid keys and `clearAllCollapsedSections`, both retired. Falsifier: `setSectionCollapsed` ignores the target.
+  it("signed in, keeps the session's memory apart from :local, writes no key, and a reset forgets it", () => {
+    setSectionCollapsed("p1", "dependencies", true);
+    const before = stored();
+    setStoreWriteTarget("signedIn");
+    expect(isSectionCollapsed("p1", "dependencies")).toBe(false);
     setSectionCollapsed("p1", "grid", true);
-    setStorageNamespace("uid-B");
-    expect(isSectionCollapsed("p1", "grid")).toBe(false);
-    setSectionCollapsed("p1", "milestones", true);
-
-    clearAllCollapsedSections();
-    expect(localStorage.getItem("spert-scheduler:collapsed-sections:uid-B")).toBeNull();
-    setStorageNamespace("uid-A");
     expect(isSectionCollapsed("p1", "grid")).toBe(true);
+    setSectionCollapsed("p1", "grid", false);
+    setSectionCollapsed("p1", "milestones", true);
+    expect(stored()).toBe(before);
+    expect(Object.keys(localStorage)).toEqual([KEY]);
+
+    clearSessionViewState();
+    expect(isSectionCollapsed("p1", "milestones")).toBe(false);
+    setStoreWriteTarget("local");
+    expect(isSectionCollapsed("p1", "dependencies")).toBe(true);
   });
 
   it.each([
@@ -114,13 +122,12 @@ describe("section collapse memory — storage that refuses", () => {
     expect(isSectionCollapsed("p1", "grid")).toBe(false);
   });
 
-  it("a removal that throws does not throw, on expand or on a clear", () => {
+  it("a removal that throws does not throw, on expand", () => {
     setSectionCollapsed("p1", "grid", true);
     vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
       throw new DOMException("The operation is insecure.", "SecurityError");
     });
     expect(() => setSectionCollapsed("p1", "grid", false)).not.toThrow();
-    expect(() => clearAllCollapsedSections()).not.toThrow();
   });
 
   it("a read that throws reads as expanded", () => {

@@ -9,6 +9,7 @@ import { render, screen, act, fireEvent, waitFor, cleanup } from "@testing-libra
 import { MemoryRouter, Routes, Route, useNavigate } from "react-router-dom";
 import type { Project, UserPreferences, SimulationRun } from "@domain/models/types";
 import type { LoadError } from "@infrastructure/persistence/local-storage-repository";
+import { getStoreWriteTarget, setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import type { ProjectRole } from "@infrastructure/firebase/firestore-driver";
 
 /**
@@ -180,7 +181,30 @@ vi.mock("@infrastructure/firebase/firestore-driver", () => ({
       edges.sent.push("preferences");
       return Promise.resolve();
     }
-    dispose() {}
+
+    // v0.93.0 (ACCT26 WP4a): the first load's settings read in three states, and the account writes, over this
+    // fake's own `loadPreferences` / `savePreferences` (the hook no longer calls those two).
+    readSettings() {
+      return this.loadPreferences().then(
+        (values: Partial<UserPreferences>) => ({ state: "ready" as const, values }),
+        (error: unknown) => ({ state: "unreachable" as const, error }),
+      );
+    }
+    mergeSettings() {
+      return Promise.resolve(this.savePreferences());
+    }
+    resetSettings() {
+      return Promise.resolve(this.savePreferences());
+    }
+    appendProjectOrder() {
+      return Promise.resolve();
+    }
+    removeFromProjectOrder() {
+      return Promise.resolve();
+    }
+    writeProjectOrder() {
+      return Promise.resolve();
+    }    dispose() {}
   },
 }));
 
@@ -193,8 +217,6 @@ import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 import { useNotificationStore } from "@ui/hooks/use-notification-store";
 import { InvitationBanner } from "@ui/components/InvitationBanner";
 import {
-  setStorageNamespace,
-  getActiveStorageNamespace,
   LocalStorageRepository,
 } from "@infrastructure/persistence/local-storage-repository";
 import { createProject } from "@app/api/project-service";
@@ -339,7 +361,7 @@ function recordListLoads(): string[] {
   const load = useProjectStore.getState().loadProjects;
   useProjectStore.setState({
     loadProjects: () => {
-      reads.push(getActiveStorageNamespace());
+      reads.push(getStoreWriteTarget());
       load();
     },
   });
@@ -459,7 +481,7 @@ const IMPORT_WAIT_NOTE = "Projects can’t be imported until loading from cloud 
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
   _resetSignOutFlagsForTests();
   edges.emit = null;
   edges.current = null;

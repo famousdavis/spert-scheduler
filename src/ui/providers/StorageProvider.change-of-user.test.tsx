@@ -173,7 +173,30 @@ vi.mock("@infrastructure/firebase/firestore-driver", async () => {
         });
         return Promise.resolve();
       }
-      dispose() {}
+
+      // v0.93.0 (ACCT26 WP4a): the first load's settings read in three states, and the account writes, over this
+      // fake's own `loadPreferences` / `savePreferences` (the hook no longer calls those two).
+      readSettings() {
+        return this.loadPreferences().then(
+          (values: Partial<UserPreferences>) => ({ state: "ready" as const, values }),
+          (error: unknown) => ({ state: "unreachable" as const, error }),
+        );
+      }
+      mergeSettings(changed: Partial<UserPreferences>) {
+        return Promise.resolve(this.savePreferences(changed as UserPreferences));
+      }
+      resetSettings(defaults: UserPreferences) {
+        return Promise.resolve(this.savePreferences(defaults));
+      }
+      appendProjectOrder() {
+        return Promise.resolve();
+      }
+      removeFromProjectOrder() {
+        return Promise.resolve();
+      }
+      writeProjectOrder() {
+        return Promise.resolve();
+      }      dispose() {}
     },
   };
 });
@@ -184,8 +207,9 @@ import { useCloudSync, getCloudSyncDriver } from "@ui/hooks/use-cloud-sync";
 import { useProjectStore } from "@ui/hooks/use-project-store";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 import { useNotificationStore } from "@ui/hooks/use-notification-store";
-import { setStorageNamespace, LocalStorageRepository } from "@infrastructure/persistence/local-storage-repository";
-import { savePreferences, _resetRetainedPreferencesForTests } from "@infrastructure/persistence/preferences-repository";
+import { LocalStorageRepository } from "@infrastructure/persistence/local-storage-repository";
+import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
+import { _resetRetainedPreferencesForTests } from "@infrastructure/persistence/preferences-repository";
 import { createProject } from "@app/api/project-service";
 import { DEFAULT_USER_PREFERENCES } from "@domain/models/types";
 import { TOS_VERSION, LS_TOS_ACCEPTED_VERSION } from "@app/legal-constants";
@@ -265,9 +289,8 @@ function holiday(name: string): Holiday {
 
 /** Settings kept in this browser under a namespace: "local" (for use without signing in) or a user's uid. */
 function seedSettings(namespace: string, settings: Partial<UserPreferences>) {
-  setStorageNamespace(namespace);
-  savePreferences({ ...DEFAULT_USER_PREFERENCES, ...settings });
-  setStorageNamespace("local");
+  // v0.93.0: `setStorageNamespace` is retired; the key is written by name, as the earlier release wrote it.
+  localStorage.setItem(`spert:user-preferences:${namespace}`, JSON.stringify({ ...DEFAULT_USER_PREFERENCES, ...settings }));
 }
 
 /** The settings stored in this browser under a namespace, or null. */
@@ -343,7 +366,7 @@ const savesAfter = (from: number) => edges.preferenceSaves.slice(from);
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
   _resetSignOutFlagsForTests();
   _resetRetainedPreferencesForTests();
   edges.emit = null;

@@ -40,7 +40,11 @@ type Unsub = () => void;
 interface DriverMock {
   onSaveError: ReturnType<typeof vi.fn>;
   loadAll: ReturnType<typeof vi.fn>;
-  loadPreferences: ReturnType<typeof vi.fn>;
+  // v0.93.0 (1d §3.6): the first load's settings read, three states (`loadPreferences` is retired from the hook).
+  readSettings: ReturnType<typeof vi.fn>;
+  appendProjectOrder: ReturnType<typeof vi.fn>;
+  removeFromProjectOrder: ReturnType<typeof vi.fn>;
+  writeProjectOrder: ReturnType<typeof vi.fn>;
   subscribeToProject: ReturnType<typeof vi.fn>;
   save: ReturnType<typeof vi.fn>;
   create: ReturnType<typeof vi.fn>;
@@ -85,7 +89,10 @@ function freshDriverMock(): DriverMock {
     // v0.50.1 shape: { projects, errors }. A bare [] here would destructure to
     // undefined and silently throw the hook into its load-failure .catch path.
     loadAll: vi.fn().mockResolvedValue({ projects: [], errors: [] }),
-    loadPreferences: vi.fn().mockResolvedValue({} as Partial<UserPreferences>),
+    readSettings: vi.fn().mockResolvedValue({ state: "ready", values: {} as Partial<UserPreferences> }),
+    appendProjectOrder: vi.fn().mockResolvedValue(undefined),
+    removeFromProjectOrder: vi.fn().mockResolvedValue(undefined),
+    writeProjectOrder: vi.fn().mockResolvedValue(undefined),
     subscribeToProject: vi.fn<(id: string, cb: (p: Project) => void, onErr?: (e: unknown) => void) => Unsub>(
       () => () => {},
     ),
@@ -117,7 +124,7 @@ function deferred<T>(): {
 /** Wait for the hook's initial loadAll().then() chain to settle so
  * initialLoadDoneRef becomes true and subsequent sync-bus events are handled. */
 async function waitForInitialLoad(): Promise<void> {
-  // loadAll → .then → setProjects → loadPreferences → .then → setCloudDataLoaded.
+  // loadAll → .then → setProjects → readSettings → .then → setCloudDataLoaded.
   // Two microtask flushes are enough; the wrapping act() ensures React
   // commits the setState calls inside the .then() chain.
   await act(async () => {

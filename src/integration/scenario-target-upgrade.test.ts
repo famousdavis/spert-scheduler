@@ -43,6 +43,10 @@ vi.mock("firebase/firestore", () => ({
   getDocs: async () => ({
     docs: [...cloud.docs].map(([id, data]) => ({ id, data: () => cloud.clone(data) })),
   }),
+  // v0.93.0 (ACCT26 WP2): `loadAll` reads the list from the server (K7). The same answer as `getDocs`.
+  getDocsFromServer: async () => ({
+    docs: [...cloud.docs].map(([id, data]) => ({ id, data: () => cloud.clone(data) })),
+  }),
   getDoc: async (ref: { id: string }) => ({
     id: ref.id,
     exists: () => cloud.docs.has(ref.id),
@@ -77,6 +81,13 @@ vi.mock("firebase/firestore", () => ({
 }));
 
 import { setDoc } from "firebase/firestore";
+
+/**
+ * v0.93.0 (ACCT26; 1d §3.6, ruling 26): `loadAll` starts each upgrade save (`forward`) and does not await it, so the
+ * written-forward document is read one task after `loadAll` returns. (Measured: this mock's `setDoc` stores before its
+ * first `await`, so the wait is not what makes these pass today; it keeps them true for a write that takes a task.)
+ */
+const forwardWritesSettle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 import { applyMigrations } from "@infrastructure/persistence/migrations";
 import { LocalStorageRepository } from "@infrastructure/persistence/local-storage-repository";
 import { FirestoreDriver } from "@infrastructure/firebase/firestore-driver";
@@ -942,6 +953,7 @@ describe("each load path, on what 0.77.2 saved", () => {
     expect(errors).toEqual([]);
     const byId = new Map(projects.map((p) => [p.id, p]));
     expect(SAVED.map((s) => datesOf(byId.get(s.id)!))).toEqual([[ALPHA_DATE, ALPHA_DATE, ALPHA_DATE], [ABSENT], [ABSENT], [ABSENT]]);
+    await forwardWritesSettle();
     const written = cloud.docs.get(SAVED_ALPHA.id)!;
     expect(written.schemaVersion).toBe(SCHEMA_VERSION);
     expect(datesOf(written as StoredProject)).toEqual([ALPHA_DATE, ALPHA_DATE, ALPHA_DATE]);
@@ -988,6 +1000,7 @@ describe("a tab still running 0.77.2, after this version saved the project", () 
     cloud.docs.set(SAVED_ALPHA.id, cloudDocOf(SAVED_ALPHA));
     const driver = new FirestoreDriver(OWNER_UID);
     await driver.loadAll();
+    await forwardWritesSettle();
     expect(cloud.docs.get(SAVED_ALPHA.id)!.schemaVersion).toBe(SCHEMA_VERSION);
 
     // The older tab's save, as its driver sends it: every field it holds, merged by field.

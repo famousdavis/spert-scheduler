@@ -7,19 +7,18 @@ import { SCHEMA_VERSION } from "@domain/models/types";
 import { ProjectSchema } from "@domain/schemas/project.schema";
 import type { ProjectRepository } from "./project-repository";
 import { applyMigrations } from "./migrations";
+import { STORAGE_FULL_WITH_HOLDS } from "@ui/account/words";
+import { HOLD_PREFIX, LOCAL_NS, parseProjectKey, sAllKeys } from "@ui/account/core/keys";
 
-// v0.42.6 (M4) — UID-namespaced project keys. Storage scheme:
+// Storage scheme. v0.42.6 (M4) keyed projects by namespace:
 //
-//   Local mode:   spert:project:local:{id}     index: spert:project-index:local
-//   Cloud mode:   spert:project:{uid}:{id}     index: spert:project-index:{uid}
+//   spert:project:{ns}:{id}     index: spert:project-index:{ns}
 //
-// On a shared device, prior cloud user's keys are structurally inaccessible
-// to a new cloud user — different namespace, different key. Removes the
-// "if cleanup is bypassed, cross-user reads are possible" hardening gap from
-// the v0.42.6 security audit. Sign-out cleanup wipes the active namespace
-// (the user's UID); cross-namespace data is preserved. WI-118: and only a UID
-// namespace — `local`, this browser's signed-out one, is never wiped (owner
-// ruling, 2026-10-10).
+// `local` is this browser's signed-out storage. From v0.42.6 to v0.92.3 a signed-in person's projects were also
+// written under their uid. v0.93.0 (ACCT26, design 1c §3.2) writes under `local` only: signed in, the store's write
+// target is an inert repository (`signed-in-repository.ts`) and nothing is written to this browser for the person.
+// Keys a uid still holds from an earlier release are read only by the account layer (`src/ui/account/core/`), which
+// holds them for that person; nothing here removes them.
 //
 // Legacy unscoped keys (created in v0.42.5 and earlier) are migrated to the
 // `local` namespace at module load — read-then-write-then-delete ordering
@@ -32,14 +31,11 @@ const LEGACY_INDEX_KEY = "spert:project-index";
 
 /**
  * WI-130: the one namespace whose projects are what its keys hold — this browser's signed-out storage. There the index
- * gives the projects' ORDER, and `list` names a stored project the index leaves out after the others. Never in a
- * signed-in user's namespace, for two reasons. In cloud storage it holds this browser's copy of the user's cloud list,
- * whose index the cloud's answer replaces whole (`replaceIndex`) without removing the keys of projects it no longer
- * names — deleted elsewhere, or no longer shared — so an unlisted key there is not a project to show. In signed-in
- * local storage the same namespace is the user's own store, but it also keeps those copies from any earlier cloud
- * session, and nothing tells one from the other; a signed-in user's storage gets only the drag's half (`reorderIndex`).
+ * gives the projects' ORDER, and `list` names a stored project the index leaves out after the others. Never in a uid
+ * namespace an earlier release wrote: there an unlisted key may be a copy of a cloud project deleted elsewhere or no
+ * longer shared, so it is not a project to show (v0.93.0 reads those only through the account layer).
  */
-const SIGNED_OUT_NAMESPACE = "local";
+const SIGNED_OUT_NAMESPACE = LOCAL_NS;
 
 /**
  * WI-130: the oldest schema a stored project the index leaves out may carry and be listed again — 21, from v0.45.0.
@@ -50,17 +46,17 @@ const SIGNED_OUT_NAMESPACE = "local";
 const RECOVERABLE_SCHEMA_VERSION = 21;
 
 /**
- * ACCT26 hotfix 2 (v0.92.3): whether a stored value in a signed-in (uid) namespace is PROVEN to be a copy of a cloud
- * project — an object whose `owner` is a non-empty string — and so may be removed when the cloud's answer no longer
- * names it, at a cloud-mode sign-out or change of user, and at Discard. Every create in local storage leaves `owner`
- * null (`addProject`, `cloneProject`, `loadSampleProject`, the import's Add and Copy), and an honest cloud document
- * always carries one: the driver has written it since cloud sync began (v0.12.0), the rules bind it at create since
- * v0.42.6 and freeze it since A-01. So a value without one — or that will not parse — may be the only copy of what
- * the user made here, and is kept. Before v0.92.3 these removals took everything: when this browser's storage mode was
- * already "cloud" (another person's choice, or an invitation's switch), signing in swept the user's local work.
- * The trade (SD-3): a cloud document whose own owner-role member stripped its `owner` by a crafted write would linger.
+ * ACCT26 hotfix 2 (v0.92.3): whether a stored value in a uid namespace names an owner — an object whose `owner` is a
+ * non-empty string — the owner-string predicate the account phase reads (design 1c §3.2; `phase.ts` keeps its own
+ * copy of the same rule). Since v0.43.0 every create in local storage leaves `owner` null (`addProject`,
+ * `cloneProject`, `loadSampleProject`, the import's Add and Copy, whose `owner` the import stamps), and an honest cloud
+ * document always carries one: the driver has written it since cloud sync began (v0.12.0), the rules bind it at create
+ * since v0.42.6 and freeze it since A-01. v0.42.6's import kept the file's `owner`, so an entry it wrote may name one
+ * without being a cloud copy (D92-2). A value without one — or that will not parse — may be the only copy of what the
+ * person made here. v0.93.0 removes nothing by this predicate: v0.92.3's two removers (the cloud answer's sweep and
+ * `clearAll` of a uid namespace) are deleted (D92-5).
  */
-function isCloudCopy(raw: string | null): boolean {
+export function isCloudCopy(raw: string | null): boolean {
   if (raw === null) return false;
   try {
     const value: unknown = JSON.parse(raw);
@@ -71,16 +67,6 @@ function isCloudCopy(raw: string | null): boolean {
     return false;
   }
 }
-
-/**
- * CI-5 (v0.79.x audit): the largest a single cloud-delivered project may be and still be mirrored to
- * localStorage. A legitimate project serialises well under Firestore's 1 MB document limit (simulation
- * samples are stripped on save); a crafted ~1 MB document of control characters serialises to ~5 M JSON
- * characters (each control char becomes `\uXXXX`). Skipping anything beyond this stops one hostile shared
- * document from exhausting the localStorage budget. The project still shows in memory (the cloud is the
- * source of truth; an un-mirrored project is simply re-fetched next load) — only its local cache is skipped.
- */
-const CLOUD_MIRROR_MAX_CHARS = 2_000_000;
 
 /** WI-130: whether a stored value the index leaves out is listed again — it parses, and its schema is 21 or higher. */
 function isRecoverable(raw: string | null): boolean {
@@ -95,29 +81,25 @@ function isRecoverable(raw: string | null): boolean {
   }
 }
 
-/** Module-level active namespace. Defaults to "local"; flipped to UID by
- *  StorageProvider on sign-in via `setStorageNamespace`, back to "local" on
- *  sign-out. Methods on `LocalStorageRepository` read this dynamically per
- *  call, so a single module-scoped repo instance follows auth transitions. */
-let activeNamespace = "local";
+/** Today's storage-full line, shown when no projects are held here for an account. */
+export const STORAGE_FULL_MESSAGE = "Storage full. Consider deleting old projects.";
 
-/** Set the active namespace. Called by StorageProvider when the auth user
- *  changes — pass the UID for cloud users, "local" for signed-out / local
- *  mode. */
-export function setStorageNamespace(ns: string): void {
-  activeNamespace = ns;
+/**
+ * Whether this browser holds projects for an account (v0.93.0, ACCT26; design 1c §10 #13): a project key under any
+ * namespace but `local` (an earlier release's signed-in storage), or a hold the account layer wrote.
+ */
+export function projectsHeldForAccount(): boolean {
+  return sAllKeys(localStorage).some((key) => {
+    if (key.startsWith(HOLD_PREFIX)) return true;
+    const parsed = parseProjectKey(key);
+    return parsed !== null && parsed.ns !== LOCAL_NS;
+  });
 }
 
-/** Read the current active namespace. Public; consumed by sibling persistence
- *  modules (preferences-repository, scenario-memory) so they can mirror the
- *  per-user keying scheme. */
-export function getActiveStorageNamespace(): string {
-  return activeNamespace;
+/** The storage-full line: APPROVED-WORDS #13 only while projects are held for an account; today's line otherwise. */
+export function storageFullMessage(): string {
+  return projectsHeldForAccount() ? STORAGE_FULL_WITH_HOLDS : STORAGE_FULL_MESSAGE;
 }
-
-/** Backward-compat alias for tests. New code should call
- *  `getActiveStorageNamespace()`. */
-export const getStorageNamespaceForTests = getActiveStorageNamespace;
 
 /** Read → write-and-verify → delete a single key. Returns whether the
  *  delete completed (i.e., migration finished cleanly for this key). */
@@ -362,28 +344,15 @@ function orderWithin(
 /**
  * localStorage-backed ProjectRepository with schema versioning.
  *
- * Storage scheme (v0.42.6 — UID-namespaced):
- *   Local mode:  localStorage["spert:project:local:{id}"] = JSON string
- *                localStorage["spert:project-index:local"] = JSON array of IDs
- *   Cloud mode:  localStorage["spert:project:{uid}:{id}"] = JSON string
- *                localStorage["spert:project-index:{uid}"] = JSON array of IDs
+ *   localStorage["spert:project:local:{id}"] = JSON string
+ *   localStorage["spert:project-index:local"] = JSON array of IDs
  *
- * The active namespace is module-level (`activeNamespace`) and flipped by
- * StorageProvider on auth state changes via `setStorageNamespace`. Methods
- * read it per call, so a single module-scoped repo instance follows auth
- * transitions seamlessly.
- *
- * The constructor accepts an optional `fixedNamespace` override for explicit
- * cross-namespace operations:
- *   - `migrateLocalToCloud` reads from `"local"` regardless of current state
- *   - `handleDiscardLocalCopy` clears `"local"` regardless of current state
+ * Fixed at this browser's signed-out namespace, `local` (v0.93.0: `setStorageNamespace` is retired, design 1c §3.2).
+ * The constructor's namespace exists for code that reads an earlier release's keys by name (tests, the account
+ * layer's parity check); the store never passes one.
  */
 export class LocalStorageRepository implements ProjectRepository {
-  constructor(private fixedNamespace?: string) {}
-
-  private get namespace(): string {
-    return this.fixedNamespace ?? activeNamespace;
-  }
+  constructor(private readonly namespace: string = SIGNED_OUT_NAMESPACE) {}
 
   private keyOf(id: string): string {
     return `${KEY_PREFIX_BASE}:${this.namespace}:${id}`;
@@ -530,6 +499,19 @@ export class LocalStorageRepository implements ProjectRepository {
   }
 
   /**
+   * D92-1 (v0.93.0, ruling 12): the id of every project stored in this namespace, by key prefix, listed or not. An
+   * import treats an id stored here but not shown as taken: it imports that project as a copy, never over the key.
+   */
+  storedIds(): Set<string> {
+    const prefix = `${KEY_PREFIX_BASE}:${this.namespace}:`;
+    const ids = new Set<string>();
+    for (const key of sAllKeys(localStorage)) {
+      if (key.startsWith(prefix) && key.length > prefix.length) ids.add(key.slice(prefix.length));
+    }
+    return ids;
+  }
+
+  /**
    * Get raw project data for export/recovery of corrupted projects.
    */
   getRawData(id: string): string | null {
@@ -558,9 +540,7 @@ export class LocalStorageRepository implements ProjectRepository {
         (e.name === "QuotaExceededError" ||
           e.code === DOMException.QUOTA_EXCEEDED_ERR)
       ) {
-        throw new StorageQuotaError(
-          "Storage full. Consider deleting old projects."
-        );
+        throw new StorageQuotaError(storageFullMessage());
       }
       throw e;
     }
@@ -570,35 +550,6 @@ export class LocalStorageRepository implements ProjectRepository {
       ids.push(project.id);
       localStorage.setItem(this.indexKey, JSON.stringify(ids));
     }
-  }
-
-  /**
-   * CI-5/SD-3 (v0.79.x audit): best-effort mirror of a cloud-delivered project to this browser's cache.
-   * Unlike `save`, it NEVER throws and never aborts a cloud load — an oversized document is skipped and a
-   * quota (or any other) write failure is swallowed. Returns whether the data was cached; callers in the
-   * cloud-load paths (`setProjects`, `mergeProject`) stay resilient and the in-memory store still shows
-   * every project regardless. Uses `readIndex` (not the signed-out-aware `list`) because the cloud paths
-   * run only in a UID namespace; a lone `mergeProject` relies on the index add, while `setProjects`
-   * overwrites the index with `replaceIndex` straight after.
-   */
-  saveCloudMirror(project: Project): boolean {
-    const json = JSON.stringify({ ...project, schemaVersion: SCHEMA_VERSION });
-    if (json.length > CLOUD_MIRROR_MAX_CHARS) return false;
-    try {
-      localStorage.setItem(this.keyOf(project.id), json);
-    } catch {
-      return false;
-    }
-    try {
-      const ids = this.readIndex();
-      if (!ids.includes(project.id)) {
-        ids.push(project.id);
-        localStorage.setItem(this.indexKey, JSON.stringify(ids));
-      }
-    } catch {
-      // A failed index write is recovered by the next full cloud answer's replaceIndex.
-    }
-    return true;
   }
 
   remove(id: string): void {
@@ -618,56 +569,5 @@ export class LocalStorageRepository implements ProjectRepository {
   reorderIndex(ids: string[]): void {
     const order = orderWithin(this.list(), ids, (id) => this.isStored(id));
     localStorage.setItem(this.indexKey, JSON.stringify(order));
-  }
-
-  /**
-   * Store `ids` as the whole list, as given. WI-130: for the cloud's answer (`setProjects`) — this browser's copy of
-   * the signed-in user's list, from which a project the cloud no longer names must go, as before.
-   *
-   * SD-3 (v0.79.x audit): in a signed-in (UID) namespace the cloud's answer is authoritative, so a data key it no
-   * longer names is an orphan — a project deleted elsewhere or no longer shared — and is swept, so a revoked
-   * collaborator's plaintext copy does not linger on the device. NEVER swept in the signed-out namespace, where an
-   * unlisted key may be a recoverable project (WI-130). A drag (`reorderIndex`) is NOT authoritative and never sweeps.
-   */
-  replaceIndex(ids: string[]): void {
-    localStorage.setItem(this.indexKey, JSON.stringify(ids));
-    if (this.namespace !== SIGNED_OUT_NAMESPACE) this.sweepOrphans(ids);
-  }
-
-  /**
-   * SD-3 (v0.79.x audit): remove this namespace's project data keys whose id is not in `keep`. `Object.keys`, not
-   * `localStorage.key(i)`, for the Firefox quadratic-scan reason noted on `unlistedIds`; `Object.keys` returns a
-   * snapshot, so removing during the walk is safe.
-   */
-  private sweepOrphans(keep: readonly string[]): void {
-    const prefix = `${KEY_PREFIX_BASE}:${this.namespace}:`;
-    const keepSet = new Set(keep.map(String));
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(prefix)) continue;
-      const id = key.slice(prefix.length);
-      // v0.92.3: only a proven cloud copy (`isCloudCopy`); what the user made in local storage stays, unlisted.
-      if (id !== "" && !keepSet.has(id) && isCloudCopy(localStorage.getItem(key))) localStorage.removeItem(key);
-    }
-  }
-
-  /**
-   * Remove every project key in the current namespace (v0.92.3: in a signed-in one, every proven cloud copy) and the
-   * index itself. SD-3 (v0.79.x audit): sweeps by key
-   * PREFIX, not just the indexed ids, so an orphaned cloud-mirror copy the index no longer names cannot outlive a
-   * sign-out or a Discard (the sign-out cleanup and the Cloud→Local Discard both clear the signed-in UID namespace).
-   * Was: only `this.list()`'s ids, which left UID-namespace orphans behind. Idempotent. Touches only this namespace's
-   * `spert:project:{ns}:*` keys — never non-project keys (preferences, scenario memory, etc.) or other namespaces.
-   */
-  clearAll(): void {
-    const prefix = `${KEY_PREFIX_BASE}:${this.namespace}:`;
-    // v0.92.3: in a signed-in (uid) namespace only a proven cloud copy goes (`isCloudCopy`), so a cloud-mode sign-out,
-    // a change of user and Discard keep what the user made in local storage, unlisted. The signed-out namespace is
-    // cleared whole, as before.
-    const signedIn = this.namespace !== SIGNED_OUT_NAMESPACE;
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(prefix)) continue;
-      if (!signedIn || isCloudCopy(localStorage.getItem(key))) localStorage.removeItem(key);
-    }
-    localStorage.removeItem(this.indexKey);
   }
 }

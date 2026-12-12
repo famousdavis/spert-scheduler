@@ -92,7 +92,9 @@ beforeEach(() => {
       projects: [{ ...shared, _owner: "owner-uid", _members: { "owner-uid": "owner", "member-uid": "editor" } }],
       errors: [],
     }),
-    loadPreferences: vi.fn().mockResolvedValue({} as Partial<UserPreferences>),
+    // v0.93.0 (1d §3.6): the first load's settings read (`loadPreferences` is retired from the hook).
+    readSettings: vi.fn().mockResolvedValue({ state: "ready", values: {} as Partial<UserPreferences> }),
+    removeFromProjectOrder: vi.fn().mockResolvedValue(undefined),
     subscribeToProject: vi.fn((_id: string, _cb: unknown, onErr?: (e: unknown) => void) => {
       onListenerError = onErr;
       return unsubSpy;
@@ -173,6 +175,22 @@ describe("a Leave and the project's live listener (v0.92.1, A-01)", () => {
       await leaveSharedProject(shared);
     });
     expect(driverMock.cancelPendingSave).toHaveBeenCalledWith(shared.id);
+  });
+
+  // v0.93.0 (1c §3.9): a Leave takes the project out of the account's `projectOrder` (`arrayRemove`), through the order
+  // sink this session installed. Falsifier: drop `projectOrderSink().remove` from `leaveSharedProject` → not called.
+  it("success removes the project from the account's order; a refusal does not", async () => {
+    await mountWithListener();
+    driverMock.leaveProject!.mockResolvedValue({ ok: false, reason: "the server refused it" });
+    await act(async () => {
+      await leaveSharedProject(shared);
+    });
+    expect(driverMock.removeFromProjectOrder).not.toHaveBeenCalled();
+    driverMock.leaveProject!.mockResolvedValue({ ok: true });
+    await act(async () => {
+      await leaveSharedProject(shared);
+    });
+    expect(driverMock.removeFromProjectOrder).toHaveBeenCalledExactlyOnceWith(shared.id);
   });
 
   it("a refused Leave cancels nothing, removes nothing, keeps the listener, and clears the mark", async () => {

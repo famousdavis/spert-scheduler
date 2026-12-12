@@ -9,7 +9,7 @@ import { useStorageModeSwitch } from "./use-storage-mode-switch";
 import { useAuth } from "@ui/providers/AuthProvider";
 import { useStorage } from "@ui/providers/StorageProvider";
 import { migrateLocalToCloud } from "@infrastructure/firebase/firestore-migration";
-import { setStorageNamespace } from "@infrastructure/persistence/local-storage-repository";
+import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import { useProjectStore } from "./use-project-store";
 import { confirmDialog } from "@ui/hooks/use-confirm-store";
 
@@ -70,7 +70,7 @@ const seedNamespace = (ns: string, projectId: string, owner?: string) => {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
   setAuth(USER);
   setStorage("local", "local");
   vi.mocked(migrateLocalToCloud).mockResolvedValue({ migrated: 1, failed: 0 } as never);
@@ -215,7 +215,7 @@ describe("useStorageModeSwitch", () => {
       // clear the active UID namespace and leave "local" untouched.
       seedNamespace("local", "p-local");
       seedNamespace("user-123", "p-cloud", "user-123");
-      setStorageNamespace("user-123");
+      setStoreWriteTarget("signedIn");
       setStorage("cloud", "cloud");
 
       const { result } = setup();

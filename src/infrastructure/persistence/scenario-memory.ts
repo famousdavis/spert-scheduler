@@ -5,23 +5,21 @@
 /**
  * Lightweight per-project persistence for the last-active scenario ID.
  *
- * Stored as a JSON map { [projectId]: scenarioId } under a per-namespace
- * localStorage key (v0.45.3 — UID-scoped). Bounded by the number of
- * projects (max ~50 entries per namespace).
+ * Signed out, a JSON map { [projectId]: scenarioId } under this browser's
+ * `spert-scheduler:active-scenarios:local` key. Signed in (v0.93.0, ACCT26;
+ * ruling 14), the same map lives in memory for the session
+ * (`session-view-state.ts`) and no key is written. Bounded by the number of
+ * projects.
  */
 
-import { getActiveStorageNamespace } from "./local-storage-repository";
+import { writesAreInert } from "./write-target";
+import { sessionLastScenarios } from "./session-view-state";
 
-// v0.45.3 — UID-namespaced active-scenarios key (sibling pattern to
-// local-storage-repository.ts M4 and preferences-repository.ts). Pre-v0.45.3
-// used a single shared key, leaking last-active scenario IDs across users on
-// a shared device when a session ended without explicit sign-out.
+// v0.45.3 named this key per namespace, a uid's while signed in. v0.93.0 fixes
+// it at "local": nothing is written under a uid again (design 1c §3.2).
 const KEY_BASE = "spert-scheduler:active-scenarios";
 const LEGACY_KEY = KEY_BASE; // pre-v0.45.3 unscoped key
-
-function keyForActiveNamespace(): string {
-  return `${KEY_BASE}:${getActiveStorageNamespace()}`;
-}
+const LOCAL_KEY = `${KEY_BASE}:local`;
 
 /** Read → write-and-verify → delete migration of the pre-v0.45.3 legacy
  *  key into the `local` namespace. Read-before-delete ordering means a
@@ -58,7 +56,7 @@ export function _resetLegacyScenarioMemoryMigrationForTests(): void {
 
 function loadMap(): Record<string, string> {
   try {
-    const raw = localStorage.getItem(keyForActiveNamespace());
+    const raw = localStorage.getItem(LOCAL_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
@@ -75,31 +73,34 @@ function loadMap(): Record<string, string> {
 }
 
 function saveMap(map: Record<string, string>): void {
-  localStorage.setItem(keyForActiveNamespace(), JSON.stringify(map));
+  localStorage.setItem(LOCAL_KEY, JSON.stringify(map));
 }
 
 /** Returns the last-active scenario ID for a project, or null if none stored. */
 export function getLastScenarioId(projectId: string): string | null {
+  if (writesAreInert()) return sessionLastScenarios().get(projectId) ?? null;
   const map = loadMap();
   return map[projectId] ?? null;
 }
 
-/** Persists the last-active scenario ID for a project. */
+/** Remembers the last-active scenario ID for a project: signed in, for the session only. */
 export function setLastScenarioId(projectId: string, scenarioId: string): void {
+  if (writesAreInert()) {
+    sessionLastScenarios().set(projectId, scenarioId);
+    return;
+  }
   const map = loadMap();
   map[projectId] = scenarioId;
   saveMap(map);
 }
 
-/** Removes the entry for a deleted project (optional cleanup). */
+/** Removes the entry for a deleted project (optional cleanup): signed in, from the session's map only. */
 export function removeLastScenarioId(projectId: string): void {
+  if (writesAreInert()) {
+    sessionLastScenarios().delete(projectId);
+    return;
+  }
   const map = loadMap();
   delete map[projectId];
   saveMap(map);
-}
-
-/** Removes the entire active-scenarios map for the active namespace.
- *  Idempotent. Does not touch other namespaces' data. */
-export function clearAllLastScenarios(): void {
-  localStorage.removeItem(keyForActiveNamespace());
 }

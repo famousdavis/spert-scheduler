@@ -19,11 +19,14 @@ interface Tab {
   names(): string[];
 }
 
-/** A new tab: fresh modules, so its own store and repository, over the one `localStorage`. */
-async function openTab(namespace = "local"): Promise<Tab> {
+/**
+ * A new tab: fresh modules, so its own store and repository, over the one `localStorage`. v0.93.0: a tab is signed out
+ * (`local`) or signed in (`signedIn`, the store's writes inert); `setStorageNamespace` is retired.
+ */
+async function openTab(target: "local" | "signedIn" = "local"): Promise<Tab> {
   vi.resetModules();
-  const storage = await import("@infrastructure/persistence/local-storage-repository");
-  storage.setStorageNamespace(namespace);
+  const { setStoreWriteTarget } = await import("@infrastructure/persistence/write-target");
+  setStoreWriteTarget(target);
   const { useProjectStore } = await import("./use-project-store");
   return {
     store: useProjectStore,
@@ -107,34 +110,29 @@ describe("WI-130 — a Dashboard drag in one tab, another tab's project, this br
     expect(reloaded.store.getState().loadErrors.map((e) => [e.projectId, e.type])).toEqual([["zulu", "future_version"]]);
   });
 
-  it("T4 SD-3: the cloud's answer replaces this browser's copy of the signed-in user's list, and a project it no longer names is swept from the device, not merely unlisted", async () => {
-    const tab = await openTab("uid-A");
+  // T4 (SD-3: the cloud's answer swept a uid namespace's mirror copies) is retired with the mirror in v0.93.0
+  // (design 1c §3.2, D92-5): signed in, the cloud's answer is written to no key at all. Falsifiers (WP4a report): the
+  // mirror put back into `setProjects` → T4 red; the drag ordering `local` whatever the target → T5 red.
+  it("T4 signed in (v0.93.0), the account's answer is held in memory only: no key, no index", async () => {
+    const tab = await openTab("signedIn");
     const one = { ...createProject("Cloud One", "2026-11-02"), owner: "uid-A" };
     const two = { ...createProject("Cloud Two", "2026-11-02"), owner: "uid-B" };
     tab.store.getState().setProjects([one, two]);
-    expect(storedIndex("uid-A")).toEqual([one.id, two.id]);
-
-    // The next answer no longer names Cloud Two — deleted on another device, or no longer shared.
     tab.store.getState().setProjects([one]);
-    expect(storedIndex("uid-A")).toEqual([one.id]);
-    // SD-3: was `.not.toBeNull()` — the stale mirror copy lingered. replaceIndex now sweeps it.
-    expect(localStorage.getItem(keyOf("uid-A", two.id))).toBeNull();
-
-    tab.store.getState().loadProjects();
     expect(tab.names()).toEqual(["Cloud One"]);
+    expect(Object.keys(localStorage)).toEqual([]);
+    expect(localStorage.getItem(keyOf("uid-A", one.id))).toBeNull();
   });
 
-  it("T5 a drag in a signed-in user's storage keeps another tab's new project in this browser's copy of the list", async () => {
-    const tabA = await openTab("uid-A");
-    tabA.store.getState().loadProjects();
-    const one = tabA.store.getState().addProject("One", "uid-A");
-    const two = tabA.store.getState().addProject("Two", "uid-A");
-
-    const tabB = await openTab("uid-A");
-    tabB.store.getState().loadProjects();
-    const three = tabB.store.getState().addProject("Three", "uid-A");
+  it("T5 signed in (v0.93.0), a drag writes no browser index: the account's order is `projectOrder`", async () => {
+    const tabA = await openTab("signedIn");
+    tabA.store.getState().setProjects([
+      { ...createProject("One", "2026-11-02"), owner: "uid-A" },
+      { ...createProject("Two", "2026-11-02"), owner: "uid-A" },
+    ]);
 
     tabA.store.getState().reorderProjects(1, 0);
-    expect(storedIndex("uid-A")).toEqual([two.id, one.id, three.id]);
+    expect(tabA.names()).toEqual(["Two", "One"]);
+    expect(Object.keys(localStorage)).toEqual([]);
   });
 });

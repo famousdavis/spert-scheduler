@@ -56,7 +56,7 @@ import { CalendarPage } from "./CalendarPage";
 import { useProjectStore } from "@ui/hooks/use-project-store";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 import { createProject } from "@app/api/project-service";
-import { setStorageNamespace } from "@infrastructure/persistence/local-storage-repository";
+import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import { DEFAULT_USER_PREFERENCES, type Project } from "@domain/models/types";
 import { scrollIntoViewCallLog } from "../../test-stubs";
 
@@ -83,7 +83,7 @@ const calendarLink = () => screen.getByRole("link", { name: "Calendar for this p
 
 beforeEach(() => {
   localStorage.clear();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
   useProjectStore.setState({ projects: [], loadError: false, undoStack: [], redoStack: [] });
   usePreferencesStore.setState({ preferences: { ...DEFAULT_USER_PREFERENCES } });
   (document.activeElement as HTMLElement | null)?.blur();
@@ -91,7 +91,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
 });
 
 describe("WI-174: a project's Calendar link (D7)", () => {

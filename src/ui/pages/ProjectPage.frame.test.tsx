@@ -55,7 +55,7 @@ import { ProjectPage } from "./ProjectPage";
 import { useProjectStore } from "@ui/hooks/use-project-store";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 import { createProject } from "@app/api/project-service";
-import { setStorageNamespace } from "@infrastructure/persistence/local-storage-repository";
+import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import { DEFAULT_USER_PREFERENCES, type Project } from "@domain/models/types";
 
 
@@ -83,14 +83,14 @@ function renderAt(path: string, projects: Project[]) {
 
 beforeEach(() => {
   localStorage.clear();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
   useProjectStore.setState({ projects: [], loadError: false, undoStack: [], redoStack: [] });
   usePreferencesStore.setState({ preferences: { ...DEFAULT_USER_PREFERENCES } });
 });
 
 afterEach(() => {
   cleanup();
-  setStorageNamespace("local");
+  setStoreWriteTarget("local");
 });
 
 const ACTIONS = ["Connect an AI assistant", "Calendar for this project", "Print project report", "Undo", "Redo"];

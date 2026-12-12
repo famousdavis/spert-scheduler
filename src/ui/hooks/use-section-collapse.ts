@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 import { useCallback, useMemo, useState } from "react";
-import { getActiveStorageNamespace } from "@infrastructure/persistence/local-storage-repository";
+import { viewStateSession } from "@infrastructure/persistence/session-view-state";
 import {
   isSectionCollapsed,
   setSectionCollapsed,
@@ -18,7 +18,7 @@ export interface SectionCollapse {
 
 /** The user's last toggle, carrying everything it belongs to. */
 interface Toggled {
-  namespace: string;
+  session: string;
   projectId: string;
   collapsed: boolean;
 }
@@ -32,31 +32,32 @@ interface Toggled {
  * the stored memory otherwise. So nothing is reset in an effect when the project changes under a
  * mounted page, and a toggle whose storage write failed still shows.
  *
- * ⚠️ TAGGED WITH THE STORAGE NAMESPACE AS WELL AS THE PROJECT. Sign-out and sign-in happen in
- * place, with no navigation, so a toggle tagged by project alone outlives the user switch: on a
- * project both users can open, the next user would see the collapse the previous one chose.
+ * ⚠️ TAGGED WITH THE VIEW-STATE SESSION AS WELL AS THE PROJECT (v0.93.0: the session, not a storage
+ * namespace; ruling 14). Sign-out and sign-in happen in place, with no navigation, so a toggle tagged
+ * by project alone outlives the user switch: on a project both users can open, the next user would
+ * see the collapse the previous one chose. Every sign-out reset starts a new session.
  */
 export function useSectionCollapse(
   projectId: string | undefined,
   section: CollapsibleSection,
 ): SectionCollapse {
   const [toggled, setToggled] = useState<Toggled | null>(null);
-  // Read in render, like the stored memory below it. The namespace never changes on its own: a
+  // Read in render, like the stored memory below it. The session never changes on its own: a
   // sign-out empties the project store and a sign-in fills it, and either re-renders the page.
-  const namespace = getActiveStorageNamespace();
+  const session = viewStateSession();
 
   const collapsed = useMemo(() => {
     if (!projectId) return false;
-    if (toggled && toggled.namespace === namespace && toggled.projectId === projectId) {
+    if (toggled && toggled.session === session && toggled.projectId === projectId) {
       return toggled.collapsed;
     }
     return isSectionCollapsed(projectId, section);
-  }, [projectId, section, namespace, toggled]);
+  }, [projectId, section, session, toggled]);
 
   const setCollapsed = useCallback(
     (next: boolean) => {
       if (!projectId) return;
-      setToggled({ namespace: getActiveStorageNamespace(), projectId, collapsed: next });
+      setToggled({ session: viewStateSession(), projectId, collapsed: next });
       setSectionCollapsed(projectId, section, next);
     },
     [projectId, section],

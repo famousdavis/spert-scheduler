@@ -5,20 +5,35 @@
 import type { UserPreferences } from "@domain/models/types";
 import { DEFAULT_USER_PREFERENCES } from "@domain/models/types";
 import { UserPreferencesSchema } from "@domain/schemas/preferences.schema";
-import { getActiveStorageNamespace } from "./local-storage-repository";
-
 // v0.45.3 — UID-namespaced preferences keys (sibling pattern to
 // local-storage-repository.ts M4). Pre-v0.45.3 used a single shared key
 // `spert:user-preferences`, which let User A's preferences leak into
 // User B's session on a shared device when User A's session ended
-// without an explicit sign-out (crash, tab close). Now keyed per active
-// namespace — "local" for signed-out/local mode, UID for cloud mode.
+// without an explicit sign-out (crash, tab close).
+//
+// v0.93.0 (ACCT26; design 1d §3.6, 1f ruling 49, E7): this browser's settings
+// live under `spert:user-preferences:local` only, signed in or out. Signed
+// out, the whole object, as before. Signed in, the account's settings live in
+// memory (`use-preferences-store.ts`), and only the three per-device keys are
+// written here, one key at a time (`savePerDeviceKey`). Nothing is written
+// under a uid again; a uid's key from an earlier release is never read here.
 const KEY_BASE = "spert:user-preferences";
 const LEGACY_KEY = KEY_BASE; // pre-v0.45.3 unscoped key
+/** The one namespace this module writes. */
+const PREFERENCES_NAMESPACE = "local";
+const LOCAL_KEY = `${KEY_BASE}:${PREFERENCES_NAMESPACE}`;
 
-function keyForActiveNamespace(): string {
-  return `${KEY_BASE}:${getActiveStorageNamespace()}`;
-}
+/**
+ * The per-device settings (1d §3.6, 1f ruling 49, E7): kept in this browser only, in `:local`, signed in or out, and
+ * never sent to the account. Every other preference is account-held while signed in.
+ */
+export const PER_DEVICE_KEYS = [
+  "theme",
+  "suppressLocalStorageWarning",
+  "storeFullSimulationData",
+] as const satisfies readonly (keyof UserPreferences)[];
+
+export type PerDeviceKey = (typeof PER_DEVICE_KEYS)[number];
 
 /** Read → write-and-verify → delete migration of the pre-v0.45.3 legacy
  *  key into the `local` namespace. Read-before-delete ordering means a
@@ -76,14 +91,9 @@ export function _resetLegacyPreferencesMigrationForTests(): void {
 /** Raw values of known preference keys this copy could not read. */
 export type RetainedPreferences = Record<string, unknown>;
 
-/** Keyed by storage namespace — "local" when signed out, the UID otherwise
- *  (`StorageProvider` sets it; see `local-storage-repository`). The cloud
- *  driver shares this map under the same UID key rather than keeping its own,
- *  which is what lets `resetPreferences` clear BOTH sides at once. A driver
- *  that inferred "the user changed this" from a state diff could not: a user
- *  whose only non-default setting is an unreadable one has a runtime value
- *  already equal to the default, so a reset changes nothing observable and the
- *  unreadable value would be written straight back into the reset document. */
+/** Keyed by storage namespace. Since v0.93.0 only "local" is written: the
+ *  account side keeps no retained map (1d §3.6: unread server values are never
+ *  written, because its writes are merges of the changed keys only). */
 const retainedByNamespace = new Map<string, RetainedPreferences>();
 
 const PREFERENCE_KEYS = Object.keys(
@@ -182,8 +192,9 @@ export function withRetainedPreferences(
   return { ...prefs, ...getRetainedPreferences(namespace) };
 }
 
+/** The namespace whose settings this module reads and writes: always "local" since v0.93.0. */
 export function activePreferencesNamespace(): string {
-  return getActiveStorageNamespace();
+  return PREFERENCES_NAMESPACE;
 }
 
 /** WI-113: the settings this browser keeps under `namespace` — a signed-in user's uid, or "local" — or null when
@@ -199,9 +210,10 @@ export function readStoredPreferences(namespace: string): UserPreferences | null
   }
 }
 
+/** This browser's settings (`:local`), as a whole object; records the values this copy could not read. */
 export function loadPreferences(): UserPreferences {
-  const namespace = getActiveStorageNamespace();
-  const raw = localStorage.getItem(keyForActiveNamespace());
+  const namespace = PREFERENCES_NAMESPACE;
+  const raw = localStorage.getItem(LOCAL_KEY);
   if (!raw) {
     clearRetainedPreferences(namespace);
     return { ...DEFAULT_USER_PREFERENCES };
@@ -231,17 +243,52 @@ export function savePreferences(
   prefs: UserPreferences,
   changedKeys?: Iterable<string>
 ): void {
-  const namespace = getActiveStorageNamespace();
+  const namespace = PREFERENCES_NAMESPACE;
   if (changedKeys) dropRetainedPreferences(namespace, changedKeys);
   localStorage.setItem(
-    keyForActiveNamespace(),
+    LOCAL_KEY,
     JSON.stringify(withRetainedPreferences(namespace, prefs))
   );
 }
 
-/** Removes the stored preferences key for the active namespace.
- *  Idempotent. Does not touch other namespaces' preferences. */
-export function clearPreferences(): void {
-  clearRetainedPreferences(getActiveStorageNamespace());
-  localStorage.removeItem(keyForActiveNamespace());
+/**
+ * Signed in (v0.93.0; design 1d §3.6 "Writes", ruling 25): writes ONE per-device key into `:local` by a raw
+ * read-modify-write. Absent → `{ [key]: value }`; a plain JSON object → that object with only `key` set, every other
+ * key and value exactly as stored (unreadable values and unknown keys included); anything else (not JSON, not an
+ * object) → nothing is written, and the change applies in memory for the session. Never `readStoredPreferences`
+ * (which returns defaults plus the readable values) and never the in-memory object, which holds the account's values.
+ * Returns whether it wrote.
+ */
+export function savePerDeviceKey(key: keyof UserPreferences, value: unknown): boolean {
+  try {
+    const raw = localStorage.getItem(LOCAL_KEY);
+    if (raw === null) {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify({ [key]: value }));
+      return true;
+    }
+    const stored: unknown = JSON.parse(raw);
+    if (!isPlainRecord(stored)) return false;
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ ...stored, [key]: value }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The readable values `:local` holds for `keys` (per field, as `readPreferencesPerField` reads them). */
+export function readLocalKeys<K extends keyof UserPreferences>(
+  keys: readonly K[]
+): Partial<Pick<UserPreferences, K>> {
+  const out: Partial<Pick<UserPreferences, K>> = {};
+  try {
+    const raw = localStorage.getItem(LOCAL_KEY);
+    if (raw === null) return out;
+    const { valid } = readPreferencesPerField(JSON.parse(raw));
+    for (const key of keys) {
+      if (Object.hasOwn(valid, key)) out[key] = valid[key] as UserPreferences[K];
+    }
+  } catch {
+    // Not JSON: no readable value.
+  }
+  return out;
 }
