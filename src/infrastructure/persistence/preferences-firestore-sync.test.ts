@@ -43,17 +43,37 @@ function extractSettingsAllowlist(): string[] {
   return keys;
 }
 
+/**
+ * Keys the account's settings document holds that are NOT user preferences, by name (v0.93.0, ACCT26; contract §3.1's
+ * one rules exception). `projectOrder` is the person's project order: a string[] of account project ids, written by
+ * `arrayUnion` / `arrayRemove` / a drag's whole array, never through `UserPreferencesSchema`. Landing v2.16.2
+ * (`642f434`) added it to canonical's `spertscheduler_settings` allowlist, and this mirror follows it.
+ *
+ * The exception applies in BOTH directions below, and the third test keeps it honest: every name here must be in the
+ * rules' list and absent from the schema, so it can neither go stale nor hide a real preference.
+ */
+const ACCOUNT_ONLY_SETTINGS_KEYS = ["projectOrder"];
+
 describe("preferences ↔ firestore.rules sync", () => {
   const zodKeys = Object.keys(UserPreferencesSchema.shape).sort();
   const rulesKeys = extractSettingsAllowlist().sort();
+  const isException = (k: string) => ACCOUNT_ONLY_SETTINGS_KEYS.includes(k);
 
   it("every Zod schema key appears in firestore.rules hasOnly list", () => {
-    const missingFromRules = zodKeys.filter((k) => !rulesKeys.includes(k));
+    const missingFromRules = zodKeys.filter((k) => !isException(k) && !rulesKeys.includes(k));
     expect(missingFromRules).toEqual([]);
   });
 
-  it("every firestore.rules hasOnly key appears in Zod schema", () => {
-    const missingFromZod = rulesKeys.filter((k) => !zodKeys.includes(k));
+  it("every firestore.rules hasOnly key appears in Zod schema, except the named account-only keys", () => {
+    const missingFromZod = rulesKeys.filter((k) => !isException(k) && !zodKeys.includes(k));
     expect(missingFromZod).toEqual([]);
+  });
+
+  // Falsifiers: drop 'projectOrder' from the mirror's list (this test fails); add `projectOrder` to the schema (it fails).
+  it("each named account-only key is in the rules' list and is not a preference", () => {
+    for (const k of ACCOUNT_ONLY_SETTINGS_KEYS) {
+      expect(rulesKeys).toContain(k);
+      expect(zodKeys).not.toContain(k);
+    }
   });
 });
