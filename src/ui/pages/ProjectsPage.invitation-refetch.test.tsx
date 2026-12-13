@@ -197,6 +197,13 @@ vi.mock("@infrastructure/firebase/firestore-driver", () => ({
     unsettledForHold() {
       return [];
     }
+    // v0.93.1: a list load keeps this page's unlanded edits and skips a creating project's listener.
+    unsentChangeIds() {
+      return new Set<string>();
+    }
+    creatingIds() {
+      return new Set<string>();
+    }
     dropRegistry() {}
     flushPendingSaves() {}
     savePreferences() {

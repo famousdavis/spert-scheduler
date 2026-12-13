@@ -109,18 +109,36 @@ interface SessionCtx {
 }
 
 /**
+ * v0.93.1: a list's projects with this page's unlanded edits kept. A project with a change the page has not seen land
+ * (`unsentChangeIds`: a debounce timer not fired, a save or create in flight) stays as the store holds it, because
+ * the read never includes an edit still in the debounce and the save's confirmation raises no snapshot: shown the
+ * account's copy, the page would keep the pre-edit project and the person's next edit would write it back. Only
+ * listed projects: what the read leaves out leaves the list, as before. The first load's store is empty: nothing kept.
+ */
+function withUnsentKept(driver: FirestoreDriver, listed: Project[]): Project[] {
+  const unsent = driver.unsentChangeIds();
+  if (unsent.size === 0) return listed;
+  const held = new Map(useProjectStore.getState().projects.filter((p) => unsent.has(p.id)).map((p) => [p.id, p] as const));
+  return listed.map((p) => held.get(p.id) ?? p);
+}
+
+/**
  * A list's answer, shown (1d §3.6, §3.7; K7): the projects in `order`, the load errors, the rows `captured` keeps
  * (ruling 42), a listener for each. A server read's empty list is true: the data-loss guard is retired.
+ * v0.93.1: this page's unlanded edits kept (`withUnsentKept`), and no listener for a project whose create is in
+ * flight: the server refuses a listen on a document it does not hold yet, which would evict the new project. The
+ * create's own answer attaches it (handleSyncEvent's "create").
  */
 function showList(ctx: SessionCtx, result: LoadAllResult, order: unknown): AccountRow[] {
   evictFutureVersions(ctx.driver, result.errors);
   const store = useProjectStore.getState();
-  store.setProjects(orderByAccount(order, forStore(result)));
+  store.setProjects(orderByAccount(order, withUnsentKept(ctx.driver, forStore(result))));
   // After setProjects specifically: it resets loadErrors.
   store.setCloudLoadErrors(result.errors);
   const rows = rowsOf(result);
   captureRows.loaded(ctx.uid, rows);
-  for (const p of result.projects) ctx.addListener(p.id);
+  const creating = ctx.driver.creatingIds();
+  for (const p of result.projects) if (!creating.has(p.id)) ctx.addListener(p.id);
   return rows;
 }
 

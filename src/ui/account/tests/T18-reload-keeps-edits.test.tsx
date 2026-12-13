@@ -1,0 +1,208 @@
+// Copyright (C) 2026 William W. Davis, MSPM, PMP. All rights reserved.
+// Licensed under the GNU General Public License v3.0.
+// See LICENSE file in the project root for full license text.
+
+/*
+ * T18: a later list load keeps this page's edits that have not landed (v0.93.1 hotfix, ACCT26). Through the real frame
+ * (the real `useCloudSync` and `FirestoreDriver`) over WP2's rules-aware Firestore fake, in real time: the driver's
+ * 200 ms save debounce runs as it does in the app.
+ *
+ * Until v0.93.1 a list load (an invitation claim's `spert:models-changed`, or a finished move's `reloadAccountList`)
+ * read the list from the server and replaced the store with it. An edit still in its debounce is in no read, so the
+ * page showed the pre-edit project; the save then landed, its confirmation raised no snapshot, and the person's next
+ * edit to that project wrote the pre-edit value back: the first edit was gone. Measured with the real SDK against the
+ * emulator and the deployed rules at 201734c (the hotfix's Step 0); these cases are that probe in the fake.
+ *
+ * Each falsifier named below was run with the fix removed (v0.93.1 report).
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, waitFor } from "@testing-library/react";
+
+vi.mock("firebase/auth", async () => (await import("./fakes/auth")).fakeAuth.module);
+vi.mock("firebase/firestore", async () => (await import("./fakes/firestore")).fakeFirestore.module);
+vi.mock("@infrastructure/firebase/firebase", async () => (await import("./fakes/firebase-module")).firebaseModule);
+
+import type { Project } from "@domain/models/types";
+import { useProjectStore } from "@ui/hooks/use-project-store";
+import { reloadAccountList } from "../session/account-load";
+import { fakeFirestore, projectPath } from "./fakes/firestore";
+import { makeProject } from "./support";
+import { A } from "./session-support";
+import { freshPage, names, restoreAt, seedOwn, serverDoc } from "./frame-support";
+
+const V = "uid-v";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const alpha = makeProject("Alpha", 1);
+const act0 = alpha.scenarios[0]!.activities[0]!;
+const ML0 = act0.mostLikely;
+const ML1 = ML0 + 4;
+
+const inStore = (id = alpha.id): Project | undefined => useProjectStore.getState().projects.find((p) => p.id === id);
+const mlOf = (p: { scenarios?: unknown } | undefined): unknown =>
+  (p?.scenarios as Project["scenarios"] | undefined)?.[0]?.activities[0]?.mostLikely;
+const onServer = (id = alpha.id) => fakeFirestore.stored(projectPath(id));
+
+/** Edit 1: Alpha's first estimate, as the grid writes it. */
+const editEstimate = (): void => {
+  act(() => {
+    useProjectStore.getState().updateActivityField(alpha.id, alpha.scenarios[0]!.id, act0.id, { mostLikely: ML1 });
+  });
+};
+
+/** The invitation claim's answer: a project shared with A appears on the server, then the page's event. */
+const claimAnswers = (): void => {
+  seedOwn(makeProject("Invited", 1), V, { [V]: "owner", [A.uid]: "editor" });
+  window.dispatchEvent(new Event("spert:models-changed"));
+};
+
+/** Waits `ms` from `t0`, then lets the reload's read and its answer run. */
+async function at(t0: number, ms: number, fire: () => void): Promise<void> {
+  await act(async () => {
+    await sleep(Math.max(0, ms - (Date.now() - t0)));
+    fire();
+    await sleep(30);
+  });
+}
+
+/** Past the debounce and the write: the save has landed. */
+const afterSave = () => act(async () => sleep(400));
+
+beforeEach(async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  freshPage();
+  seedOwn(alpha);
+  await restoreAt();
+  await waitFor(() => expect(names()).toEqual(["Alpha"]));
+  await act(async () => sleep(20)); // the listener's first raise
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("T18: a list load inside the save's debounce keeps the edit, on screen and in the account", () => {
+  // Falsifier T18-F1: use-cloud-sync.ts `showList` · `withUnsentKept(ctx.driver, forStore(result))` → `forStore(result)`
+  // → red (the store shows the pre-edit estimate after the reload, and edit 2 writes it back).
+  // Falsifier T18-F2: firestore-driver.ts `unsentChangeIds` · drop the `pendingSaves` ids → red (in the debounce, nothing
+  // is in flight yet, so only the timer says the edit is unsent).
+  for (const ms of [20, 100, 170]) {
+    it(`the claim's answer ${ms} ms after the edit: kept through the next edit; the claimed project listed`, async () => {
+      const t0 = Date.now();
+      editEstimate();
+      await at(t0, ms, claimAnswers);
+      await waitFor(() => expect(names()).toEqual(["Alpha", "Invited"]));
+      expect(mlOf(inStore())).toBe(ML1);
+      await afterSave();
+      expect(mlOf(onServer())).toBe(ML1);
+      expect(mlOf(inStore())).toBe(ML1);
+      act(() => useProjectStore.getState().renameProject(alpha.id, "Alpha renamed"));
+      await afterSave();
+      expect(onServer()?.name).toBe("Alpha renamed");
+      expect(mlOf(onServer())).toBe(ML1);
+      expect(mlOf(inStore())).toBe(ML1);
+    });
+  }
+
+  // The upload-finish caller (account-phase.ts `moveTicked`) makes the same call: `reloadAccountList()`.
+  // Falsifier: T18-F1 → red.
+  it("a finished move's list load (reloadAccountList) 20 ms after the edit keeps it too", async () => {
+    const t0 = Date.now();
+    editEstimate();
+    await at(t0, 20, () => void reloadAccountList());
+    expect(mlOf(inStore())).toBe(ML1);
+    await afterSave();
+    act(() => useProjectStore.getState().renameProject(alpha.id, "Alpha renamed"));
+    await afterSave();
+    expect(mlOf(onServer())).toBe(ML1);
+    expect(onServer()?.name).toBe("Alpha renamed");
+  });
+
+  // Controls: pass with and without the fix.
+  it("control: no list load; both edits kept", async () => {
+    editEstimate();
+    await afterSave();
+    act(() => useProjectStore.getState().renameProject(alpha.id, "Alpha renamed"));
+    await afterSave();
+    expect(mlOf(onServer())).toBe(ML1);
+    expect(onServer()?.name).toBe("Alpha renamed");
+  });
+
+  it("control: the claim's answer 450 ms after the edit (the save landed); both edits kept; Undo cleared as before", async () => {
+    const t0 = Date.now();
+    editEstimate();
+    expect(useProjectStore.getState().undoStack.length).toBe(1);
+    await at(t0, 450, claimAnswers);
+    await waitFor(() => expect(names()).toEqual(["Alpha", "Invited"]));
+    expect(mlOf(inStore())).toBe(ML1);
+    expect(useProjectStore.getState().undoStack.length).toBe(0);
+    act(() => useProjectStore.getState().renameProject(alpha.id, "Alpha renamed"));
+    await afterSave();
+    expect(mlOf(onServer())).toBe(ML1);
+    expect(onServer()?.name).toBe("Alpha renamed");
+  });
+});
+
+describe("T18: what a list load still takes from the account", () => {
+  // Control: a collaborator's change to a project with no unsent edit reaches the store through the list load (put on
+  // the server with no listener told, so the load is the only way it can arrive). Passes with and without the fix.
+  it("a collaborator's change to another project arrives; this page's unsent edit stays", async () => {
+    const beta = makeProject("Beta", 1);
+    seedOwn(beta, V, { [V]: "owner", [A.uid]: "editor" });
+    await act(async () => {
+      await reloadAccountList();
+      await sleep(20);
+    });
+    await waitFor(() => expect(names()).toEqual(["Alpha", "Beta"]));
+    const t0 = Date.now();
+    editEstimate();
+    fakeFirestore.seed(projectPath(beta.id), serverDoc({ ...beta, name: "Beta by V" }, V, { [V]: "owner", [A.uid]: "editor" }));
+    await at(t0, 20, () => void reloadAccountList());
+    expect(inStore(beta.id)?.name).toBe("Beta by V");
+    expect(mlOf(inStore())).toBe(ML1);
+  });
+
+  // Control: a refused save is not "unsent": the account's copy is shown, as before (`unsentChangeIds` skips a failed
+  // entry). Passes with and without the fix.
+  it("a refused save: the list load shows the account's copy", async () => {
+    fakeFirestore.ctl.fail = (w) => w.path === projectPath(alpha.id);
+    fakeFirestore.ctl.failCode = "permission-denied";
+    editEstimate();
+    await afterSave();
+    expect(mlOf(onServer())).toBe(ML0);
+    fakeFirestore.ctl.fail = false;
+    await act(async () => {
+      await reloadAccountList();
+      await sleep(20);
+    });
+    expect(mlOf(inStore())).toBe(ML0);
+  });
+});
+
+describe("T18: a project whose create is in flight when a list load answers", () => {
+  // With the real SDK (Step 0 case 4b) the load's listener on a document the server does not hold yet is refused
+  // `permission-denied`, and the listener's handler evicts the new project with "A project was removed because you no
+  // longer have access." The fake answers a listen on a locally pending document instead, so this pins the cause: no
+  // listener for it until its create answers.
+  // Falsifier T18-F3: use-cloud-sync.ts `showList` · attach a listener to every listed project → red.
+  it("stays listed, with no listener until its create answers", async () => {
+    fakeFirestore.ctl.hang = (w) => w.kind === "set" && w.path.startsWith(projectPath("")) && w.path !== projectPath(alpha.id);
+    let id = "";
+    act(() => {
+      id = useProjectStore.getState().addProject("Brand new", A.uid).id;
+    });
+    await act(async () => {
+      claimAnswers();
+      await sleep(30);
+    });
+    await waitFor(() => expect(names()).toContain("Invited"));
+    expect(names()).toContain("Brand new");
+    const live = fakeFirestore.instances.find((i) => !i.ended)!;
+    expect([...live.listeners].some((l) => (l as unknown as { path: string }).path === projectPath(id))).toBe(false);
+    expect([...live.listeners].some((l) => (l as unknown as { path: string }).path === projectPath(alpha.id))).toBe(true);
+  });
+});

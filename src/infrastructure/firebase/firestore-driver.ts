@@ -1010,6 +1010,27 @@ export class FirestoreDriver {
     return [...newest].map(([projectId, project]) => ({ projectId, project }));
   }
 
+  /**
+   * v0.93.1: the projects with a change of the person's that this page has not yet seen land: a debounce timer not
+   * yet fired, or a `save` or `create` in flight and not failed. A list load keeps this page's copy of each (a read
+   * never includes an edit still in the debounce, and the save's own confirmation raises no snapshot). A failed write
+   * is not counted: the account's copy is then the true one to show.
+   */
+  unsentChangeIds(): Set<string> {
+    const ids = new Set(this.pendingSaves.keys());
+    for (const entry of this.registry.unsettledChanges()) if (!entry.failed) ids.add(entry.projectId);
+    return ids;
+  }
+
+  /** v0.93.1: the projects whose `create` is in flight and not failed. A list load attaches no listener to them. */
+  creatingIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const entry of this.registry.unsettledChanges()) {
+      if (entry.kind === "create" && !entry.failed) ids.add(entry.projectId);
+    }
+    return ids;
+  }
+
   /** Every registry entry, in the order entered (read-only use: tests and the sign-out's census). */
   inFlightEntries(): InFlightEntry[] {
     return this.registry.list();

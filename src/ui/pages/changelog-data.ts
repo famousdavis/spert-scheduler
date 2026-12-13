@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.93.1",
+    date: "2026-12-12",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "Fixed: if your project list was read again from your account (after an invitation was accepted, or after you moved projects into your account) within a moment of a change, the page showed the project without that change, and your next change to that project removed it from your account. Your change is now kept. A project created in that same moment no longer disappears with a message that you no longer have access.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.93.0",
     date: "2026-12-12",
     sections: [
