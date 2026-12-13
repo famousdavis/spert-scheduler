@@ -148,8 +148,9 @@ describe("T18: a list load inside the save's debounce keeps the edit, on screen 
 });
 
 describe("T18: what a list load still takes from the account", () => {
-  // Control: a collaborator's change to a project with no unsent edit reaches the store through the list load (put on
-  // the server with no listener told, so the load is the only way it can arrive). Passes with and without the fix.
+  // A collaborator's change to a project with no unsent edit reaches the store through the list load (put on the server
+  // with no listener told, so the load is the only way it can arrive): that half passes with and without the fix. The
+  // unsent edit's half is the fix's: red under T18-F1 and T18-F2.
   it("a collaborator's change to another project arrives; this page's unsent edit stays", async () => {
     const beta = makeProject("Beta", 1);
     seedOwn(beta, V, { [V]: "owner", [A.uid]: "editor" });
@@ -166,8 +167,10 @@ describe("T18: what a list load still takes from the account", () => {
     expect(mlOf(inStore())).toBe(ML1);
   });
 
-  // Control: a refused save is not "unsent": the account's copy is shown, as before (`unsentChangeIds` skips a failed
-  // entry). Passes with and without the fix.
+  // Control: after a refused save the account's copy is shown, as before. Passes with and without the fix.
+  // Falsifier T18-F4 (run; SURVIVED, recorded): firestore-driver.ts `unsentChangeIds` · count a failed entry too. The
+  // refused write's rollback raises a confirmed snapshot, so the listener has already put the account's copy in the
+  // store before the list load; keeping "the store's copy" keeps that. The `!entry.failed` check stays as the rule.
   it("a refused save: the list load shows the account's copy", async () => {
     fakeFirestore.ctl.fail = (w) => w.path === projectPath(alpha.id);
     fakeFirestore.ctl.failCode = "permission-denied";
