@@ -35,14 +35,28 @@ vi.mock("@infrastructure/simulation/simulation-cancellation", () => ({
 type DriverMock = Record<string, ReturnType<typeof vi.fn>>;
 let driverMock: DriverMock;
 
+/** v0.93.0 (WP4c): a list load's answer with every row server-confirmed (K7). Hoisted: `vi.mock` lifts it too. */
+function withConfirmed<T extends { projects: { id: string }[] }>(r: T): T & { confirmed: Map<string, boolean> } {
+  return { ...r, confirmed: new Map(r.projects.map((x) => [x.id, true] as const)) };
+}
+
 vi.mock("@infrastructure/firebase/firestore-driver", () => ({
   FirestoreDriver: class {
     constructor() {
-      return new Proxy({}, { get: (_t, prop: string) => driverMock[prop] });
+      return new Proxy({}, { get: (_t, prop: string) => {
+          // v0.93.0 (WP4c): a list load also says which rows the server confirmed (K7); the driver names its uid.
+          if (prop === "uid") return "member-uid";
+          if (prop === "loadAll") {
+            return (...a: unknown[]) =>
+              (driverMock.loadAll as (...x: unknown[]) => Promise<{ projects: { id: string }[] }>)(...a).then(withConfirmed);
+          }
+          return driverMock[prop as keyof typeof driverMock];
+        } });
     }
   },
 }));
 
+import { useSessionStore } from "@ui/account/session/session-store";
 import { useCloudSync } from "./use-cloud-sync";
 import { useProjectStore } from "./use-project-store";
 import { useNotificationStore } from "./use-notification-store";
@@ -80,6 +94,8 @@ async function mountWithListener(): Promise<void> {
 }
 
 beforeEach(() => {
+  // v0.93.0 (WP4c): the hook runs for the SETTLED signed-in session (the session store), not a storage mode.
+  useSessionStore.setState({ status: "signedIn", user: { uid: "member-uid", email: null, displayName: null, photoURL: null } });
   localStorage.clear();
   useProjectStore.setState({ projects: [], loadError: false, loadErrors: [] });
   useNotificationStore.setState({ notifications: [] });
@@ -92,7 +108,9 @@ beforeEach(() => {
       projects: [{ ...shared, _owner: "owner-uid", _members: { "owner-uid": "owner", "member-uid": "editor" } }],
       errors: [],
     }),
-    loadPreferences: vi.fn().mockResolvedValue({} as Partial<UserPreferences>),
+    // v0.93.0 (1d §3.6): the first load's settings read (`loadPreferences` is retired from the hook).
+    readSettings: vi.fn().mockResolvedValue({ state: "ready", values: {} as Partial<UserPreferences> }),
+    removeFromProjectOrder: vi.fn().mockResolvedValue(undefined),
     subscribeToProject: vi.fn((_id: string, _cb: unknown, onErr?: (e: unknown) => void) => {
       onListenerError = onErr;
       return unsubSpy;
@@ -173,6 +191,22 @@ describe("a Leave and the project's live listener (v0.92.1, A-01)", () => {
       await leaveSharedProject(shared);
     });
     expect(driverMock.cancelPendingSave).toHaveBeenCalledWith(shared.id);
+  });
+
+  // v0.93.0 (1c §3.9): a Leave takes the project out of the account's `projectOrder` (`arrayRemove`), through the order
+  // sink this session installed. Falsifier: drop `projectOrderSink().remove` from `leaveSharedProject` → not called.
+  it("success removes the project from the account's order; a refusal does not", async () => {
+    await mountWithListener();
+    driverMock.leaveProject!.mockResolvedValue({ ok: false, reason: "the server refused it" });
+    await act(async () => {
+      await leaveSharedProject(shared);
+    });
+    expect(driverMock.removeFromProjectOrder).not.toHaveBeenCalled();
+    driverMock.leaveProject!.mockResolvedValue({ ok: true });
+    await act(async () => {
+      await leaveSharedProject(shared);
+    });
+    expect(driverMock.removeFromProjectOrder).toHaveBeenCalledExactlyOnceWith(shared.id);
   });
 
   it("a refused Leave cancels nothing, removes nothing, keeps the listener, and clears the mark", async () => {

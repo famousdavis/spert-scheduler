@@ -78,7 +78,8 @@ import type { AiOpResult } from "@app/api/ai-batch-service";
 import { isCloudCreateBlocked } from "@ui/hooks/use-cloud-create-blocked";
 import { useAuth } from "@ui/providers/AuthProvider";
 import { useStorage } from "@ui/providers/StorageProvider";
-import { CLOUD_LOADING_LINE, PROJECT_LOAD_FAILED_LINE, PROJECT_SIGNED_OUT_LINE } from "@ui/helpers/cloud-load-words";
+import { CLOUD_LOADING_LINE, PROJECT_SIGNED_OUT_LINE } from "@ui/helpers/cloud-load-words";
+import { AccountUnreachableBody } from "@ui/account/AccountSurfaces";
 
 /**
  * ⚠️ ONE empty array for "no schedule", shared across renders. `milestoneBuffers` is held while a
@@ -122,18 +123,15 @@ function UnavailableLines() {
   const { mode, storageReady } = useStorage();
   const cloudDataLoaded = useProjectStore((s) => s.cloudDataLoaded);
   const cloudLoadFailed = useProjectStore((s) => s.cloudLoadFailed);
+  // v0.93.0 (1d §3.6, contract §9.4): signed in, the account `unreachable` shows the framed error (#14) with "Try
+  // again"; while it is pending, the loading line (#8).
+  const accountUnreachable = mode === "cloud" && cloudLoadFailed;
+  if (accountUnreachable) return <AccountUnreachableBody />;
   const cloudLoadPending = !storageReady || (mode === "cloud" && !cloudDataLoaded);
   if (cloudLoadPending) {
     return (
       <p role="status" className="text-lg font-medium text-gray-900 dark:text-gray-100">
         {CLOUD_LOADING_LINE}
-      </p>
-    );
-  }
-  if (cloudLoadFailed) {
-    return (
-      <p role="alert" className="text-lg font-medium text-gray-900 dark:text-gray-100">
-        {PROJECT_LOAD_FAILED_LINE}
       </p>
     );
   }

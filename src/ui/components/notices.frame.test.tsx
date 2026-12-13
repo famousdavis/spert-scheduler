@@ -21,11 +21,6 @@ vi.mock("@app/ai-session-teardown", () => ({
 }));
 vi.mock("@ui/providers/AuthProvider", () => ({ useAuth: () => ({ user: null, firebaseAvailable: true }) }));
 vi.mock("@ui/providers/StorageProvider", () => ({ useStorage: () => ({ mode: "local", storageReady: true }) }));
-vi.mock("@ui/hooks/useSignInWithTosGate", () => ({
-  useSignInWithTosGate: () => ({
-    consentOpen: false, handleGoogleClick: vi.fn(), handleMicrosoftClick: vi.fn(), handleCancel: vi.fn(), handleAccept: vi.fn(),
-  }),
-}));
 
 import { FirstRunBanner } from "./FirstRunBanner";
 import { LocalStorageWarningBanner } from "./LocalStorageWarningBanner";
@@ -90,12 +85,16 @@ describe("FRAME26: the app-wide notices on the frame", () => {
 
   it("InvitationBanner before sign-in: info, full width; × and the sign-in buttons keep their own look", () => {
     render(<InvitationBanner {...invite("pre_auth")} />);
-    const n = noticeOf(/invited to a SPERT® Scheduler project/);
+    // v0.93.0 (ACCOUNT-CONTRACT §10): the module's sentence, whose ® is the frame's inline mark (its own element).
+    const n = noticeOf(/^You've been invited to a /);
+    expect(n).toHaveTextContent(
+      "You've been invited to a SPERT® Scheduler project. Sign in with the email address that received this invitation.",
+    );
     expect(n).toHaveClass("sf-notice", "sf-notice--info", "relative", "no-print");
     expect(n).toHaveAttribute("role", "status");
     expect(ownClasses(n).filter((c) => FRAME_OWNED.test(c))).toEqual([]);
     const buttons = [...n.querySelectorAll("button")];
-    expect(buttons.length).toBeGreaterThanOrEqual(3); // ×, Google, Microsoft
+    expect(buttons.length).toBeGreaterThanOrEqual(3); // ×, Google, Microsoft (WP5's SignInChoices)
     for (const b of buttons) expect(b).not.toHaveClass("sf-notice-dismiss");
     expect(screen.getByRole("button", { name: "Dismiss invitation banner" })).toBeInTheDocument();
   });

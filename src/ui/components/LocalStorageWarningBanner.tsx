@@ -3,22 +3,24 @@
 // See LICENSE file in the project root for full license text.
 
 import { useState } from "react";
-import { useStorage } from "@ui/providers/StorageProvider";
+import { useSessionStore } from "@ui/account/session/session-store";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 
 /**
  * The reminder that this browser holds the only copy of the user's data. Its return every session
  * is deliberate (owner, 2026-09-05): local storage is not as durable as a database, and the user
  * must be reminded to back up. Settings → Notifications is the opt-out.
+ *
+ * v0.93.0 (ACCOUNT-CONTRACT §9.2, §11.1 row 5): only once the page has SETTLED signed out — hidden while restoring.
  */
 export function LocalStorageWarningBanner() {
-  const { mode } = useStorage();
+  const settledSignedOut = useSessionStore((s) => s.status === "signedOut");
   const suppressLocalStorageWarning = usePreferencesStore(
     (s) => s.preferences.suppressLocalStorageWarning
   );
   const [sessionVisible, setSessionVisible] = useState(true);
 
-  const show = sessionVisible && mode === "local" && !(suppressLocalStorageWarning ?? false);
+  const show = sessionVisible && settledSignedOut && !(suppressLocalStorageWarning ?? false);
   if (!show) return null;
 
   return (

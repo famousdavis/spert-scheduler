@@ -3,12 +3,14 @@
 // See LICENSE file in the project root for full license text.
 
 import { useAuth } from "@ui/providers/AuthProvider";
-import { useStorage } from "@ui/providers/StorageProvider";
-import { useSignInWithTosGate } from "@ui/hooks/useSignInWithTosGate";
+import { useSignIn } from "@ui/account/session/use-sign-in";
+import { SignInChoices } from "@ui/account/components/SignInChoices";
+import { TermsDialog } from "@ui/account/components/TermsDialog";
+import { Segments } from "@ui/account/components/Segments";
+import { invitationSignedOutText } from "@ui/helpers/spert-account";
+import { SCH_WORDS } from "@ui/account/words";
 import type { InvitationLandingState, UseInvitationLandingResult } from "@ui/hooks/useInvitationLanding";
 import { CLAIMING_MESSAGE, claimedElsewhereMessage, describeClaimFailure } from "@ui/helpers/claim-wording";
-import { ConsentModal } from "./ConsentModal";
-import { SignInButtons } from "./auth/SignInButtons";
 
 /**
  * Banner shown when the user arrives via an `?invite=<token>` URL.
@@ -24,7 +26,7 @@ import { SignInButtons } from "./auth/SignInButtons";
  *   claiming           — `--info`, "Verifying invitation…". Also `pre_auth` with a signed-in user (WI-3 ruling R10): the
  *                        claim fires before `setUser`, so that pairing lasts a commit; until v0.91.1 it read "Signing
  *                        you in…", and rendering nothing there would unmount the live region
- *   claimed            — `--success`, "You now have access to: …"; in local mode (Lesson 28), a Settings hint
+ *   claimed            — `--success`, "You now have access to: …" (v0.93.0: the local-mode Settings hint is deleted, §10)
  *   claimed_elsewhere  — `--success`, the claim landed in another SPERT app
  *   failed             — `--caution`, no invitation found, refused, or no answer (the hook's `settled`)
  *   idle               — nothing
@@ -51,35 +53,25 @@ const ROOT_CLASS: Readonly<Record<Shown, string>> = {
   failed: "sf-notice sf-notice--caution relative no-print",
 };
 
+/**
+ * Signed out (ACCOUNT-CONTRACT §10, v0.93.0): the contract's sentence, the two sign-in buttons and their note, the Terms
+ * gate and §6.3's errors, through the ONE sign-in hook (`useSignIn`) and WP5's `SignInChoices`, as the Account dialog
+ * shows them. With no Firebase both buttons are disabled with the no-Firebase line.
+ */
 function InvitedBody({ firebaseAvailable }: Readonly<{ firebaseAvailable: boolean }>) {
-  const tosGate = useSignInWithTosGate();
-  if (!firebaseAvailable) {
-    return (
-      <>
-        <p className="font-semibold">You&apos;ve been invited to a SPERT® Scheduler project.</p>
-        <p>Cloud sign-in is unavailable in this build.</p>
-      </>
-    );
-  }
+  const signIn = useSignIn();
   return (
     <>
-      <div className="space-y-1">
-        <p className="font-semibold">You&apos;ve been invited to a SPERT® Scheduler project.</p>
-        <p>Sign in to claim your invitation.</p>
-      </div>
-      {/* The sign-in buttons keep their own look inside the frame's notice (v0.88.0). */}
-      <SignInButtons
-        fullLabel
-        onGoogleClick={tosGate.handleGoogleClick}
-        onMicrosoftClick={tosGate.handleMicrosoftClick}
+      <p className="font-semibold">
+        <Segments value={invitationSignedOutText(SCH_WORDS)} />
+      </p>
+      <SignInChoices
+        firebaseAvailable={firebaseAvailable}
+        signingIn={signIn.signingIn}
+        failure={signIn.failure}
+        onSignIn={signIn.signIn}
       />
-      <ConsentModal
-        open={tosGate.consentOpen}
-        onOpenChange={(open) => {
-          if (!open) tosGate.handleCancel();
-        }}
-        onAccept={tosGate.handleAccept}
-      />
+      <TermsDialog open={signIn.termsOpen} onAccept={signIn.acceptTerms} onCancel={signIn.cancelTerms} />
     </>
   );
 }
@@ -88,22 +80,16 @@ interface BodyProps {
   shown: Shown;
   props: InvitationBannerProps;
   firebaseAvailable: boolean;
-  localMode: boolean;
 }
 
-function Body({ shown, props, firebaseAvailable, localMode }: Readonly<BodyProps>) {
+function Body({ shown, props, firebaseAvailable }: Readonly<BodyProps>) {
   switch (shown) {
     case "invited":
       return <InvitedBody firebaseAvailable={firebaseAvailable} />;
     case "claiming":
       return <p>{CLAIMING_MESSAGE}</p>;
     case "claimed":
-      return (
-        <>
-          <p className="font-semibold">You now have access to: {props.claimedNames.join(", ")}</p>
-          {localMode && <p>Switch to Cloud Storage in Settings to view this project.</p>}
-        </>
-      );
+      return <p className="font-semibold">You now have access to: {props.claimedNames.join(", ")}</p>;
     case "claimed_elsewhere":
       return <p>{claimedElsewhereMessage(props.elsewhereApps)}</p>;
     case "failed":
@@ -113,7 +99,6 @@ function Body({ shown, props, firebaseAvailable, localMode }: Readonly<BodyProps
 
 export function InvitationBanner(props: Readonly<InvitationBannerProps>) {
   const { user, firebaseAvailable } = useAuth();
-  const { mode } = useStorage();
 
   if (props.state === "idle") return null;
   const shown = shownFor(props.state, user !== null);
@@ -135,7 +120,7 @@ export function InvitationBanner(props: Readonly<InvitationBannerProps>) {
       {/* pr-6 reserves room for the absolutely-positioned dismiss button so long
           headings/subtitles don't collide with it. */}
       <div className="space-y-3 pr-6">
-        <Body shown={shown} props={props} firebaseAvailable={firebaseAvailable} localMode={mode === "local"} />
+        <Body shown={shown} props={props} firebaseAvailable={firebaseAvailable} />
       </div>
     </div>
   );

@@ -1,0 +1,134 @@
+{
+  "meta": {
+    "fixture": "F17-edited",
+    "release": "v0.92.3",
+    "sha": "7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:30:17.747Z",
+    "how": "F17's page continued: an activity renamed in the grid (`persist` writes the key) and the page dies before the 200 ms debounced save, so the entry differs from the row.",
+    "uids": {
+      "U": "uid-ulla"
+    },
+    "expected": "1f §2: F17 \"edited: rescued, 'May already…', uncounted\" (this fixture: edited)",
+    "capture": {
+      "state": "F17-edited",
+      "pages": [
+        "---- page F17:1 (v0.92.3) starts on an empty browser"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": "uid-ulla"
+    }
+  },
+  "localStorage": {
+    "spert-scheduler:active-scenarios:uid-ulla": "{}",
+    "spert:project-index:uid-ulla": "[\"76596e3a-3baf-483d-a429-9c046ee96309\"]",
+    "spert:project:uid-ulla:76596e3a-3baf-483d-a429-9c046ee96309": "{\"id\":\"76596e3a-3baf-483d-a429-9c046ee96309\",\"name\":\"Imported — 2026-12-12\",\"createdAt\":\"2026-12-12T16:30:17.541Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"fc09fae9-f0f7-47c9-b9ec-e550b39ac9bc\",\"name\":\"Imported — 2026-12-12\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"27654eb3-332c-4218-ab91-15a0545f8bcc\",\"name\":\"Scope the import (edited)\",\"min\":2,\"mostLikely\":3,\"max\":5,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"4db9fd89-2a52-4467-8fa6-09a77eb1981d\",\"name\":\"Load the rows\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[{\"fromActivityId\":\"27654eb3-332c-4218-ab91-15a0545f8bcc\",\"toActivityId\":\"4db9fd89-2a52-4467-8fa6-09a77eb1981d\",\"type\":\"FS\",\"lagDays\":0}],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"506234ba-7762-44e9-9b3e-05a18d0471ee\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":true,\"parkinsonsLawEnabled\":true}}]}",
+    "spert:storage-mode": "cloud",
+    "spert:user-preferences:uid-ulla": "{\"defaultTrialCount\":10000,\"defaultDistributionType\":\"triangular\",\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultActivityTarget\":0.5,\"defaultProjectTarget\":0.95,\"dateFormat\":\"MM/DD/YYYY\",\"autoRunSimulation\":false,\"theme\":\"system\",\"storeFullSimulationData\":false,\"defaultHeuristicEnabled\":false,\"defaultHeuristicMinPercent\":75,\"defaultHeuristicMaxPercent\":200,\"defaultDependencyMode\":false,\"defaultParkinsonsLawEnabled\":true,\"ganttViewMode\":\"deterministic\",\"ganttShowToday\":true,\"ganttShowCriticalPath\":true,\"ganttShowProjectName\":false,\"ganttShowArrows\":true,\"workDays\":[1,2,3,4,5],\"suppressLocalStorageWarning\":false}",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [
+      {
+        "id": "76596e3a-3baf-483d-a429-9c046ee96309",
+        "owner": "uid-ulla",
+        "members": {
+          "uid-ulla": "owner"
+        },
+        "confirmed": true,
+        "doc": {
+          "name": "Imported — 2026-12-12",
+          "createdAt": "2026-12-12T16:30:17.541Z",
+          "schemaVersion": 27,
+          "owner": "uid-ulla",
+          "scenarios": [
+            {
+              "id": "fc09fae9-f0f7-47c9-b9ec-e550b39ac9bc",
+              "name": "Imported — 2026-12-12",
+              "startDate": "2026-12-12",
+              "activities": [
+                {
+                  "id": "27654eb3-332c-4218-ab91-15a0545f8bcc",
+                  "name": "Scope the import",
+                  "min": 2,
+                  "mostLikely": 3,
+                  "max": 5,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                },
+                {
+                  "id": "4db9fd89-2a52-4467-8fa6-09a77eb1981d",
+                  "name": "Load the rows",
+                  "min": 1,
+                  "mostLikely": 2,
+                  "max": 4,
+                  "confidenceLevel": "mediumConfidence",
+                  "distributionType": "triangular",
+                  "status": "planned"
+                }
+              ],
+              "dependencies": [
+                {
+                  "fromActivityId": "27654eb3-332c-4218-ab91-15a0545f8bcc",
+                  "toActivityId": "4db9fd89-2a52-4467-8fa6-09a77eb1981d",
+                  "type": "FS",
+                  "lagDays": 0
+                }
+              ],
+              "milestones": [],
+              "settings": {
+                "defaultConfidenceLevel": "mediumConfidence",
+                "defaultDistributionType": "triangular",
+                "trialCount": 10000,
+                "rngSeed": "506234ba-7762-44e9-9b3e-05a18d0471ee",
+                "probabilityTarget": 0.5,
+                "projectProbabilityTarget": 0.95,
+                "heuristicEnabled": false,
+                "heuristicMinPercent": 75,
+                "heuristicMaxPercent": 200,
+                "dependencyMode": true,
+                "parkinsonsLawEnabled": true
+              }
+            }
+          ],
+          "members": {
+            "uid-ulla": "owner"
+          },
+          "updatedAt": "2026-12-12T16:30:17.542Z"
+        }
+      }
+    ],
+    "settings": {
+      "defaultTrialCount": 10000,
+      "defaultDistributionType": "triangular",
+      "defaultConfidenceLevel": "mediumConfidence",
+      "defaultActivityTarget": 0.5,
+      "defaultProjectTarget": 0.95,
+      "dateFormat": "MM/DD/YYYY",
+      "autoRunSimulation": false,
+      "theme": "system",
+      "storeFullSimulationData": false,
+      "defaultHeuristicEnabled": false,
+      "defaultHeuristicMinPercent": 75,
+      "defaultHeuristicMaxPercent": 200,
+      "defaultDependencyMode": false,
+      "defaultParkinsonsLawEnabled": true,
+      "ganttViewMode": "deterministic",
+      "ganttShowToday": true,
+      "ganttShowCriticalPath": true,
+      "ganttShowProjectName": false,
+      "ganttShowArrows": true,
+      "workDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "suppressLocalStorageWarning": false
+    }
+  },
+  "firstReport": "uid-ulla",
+  "oldMode": "cloud"
+}

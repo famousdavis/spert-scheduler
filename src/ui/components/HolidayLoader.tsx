@@ -23,6 +23,12 @@ interface HolidayLoaderProps {
   calendar: Calendar;
   countries: NagerCountry[];
   onUpdate: (calendar: Calendar) => void;
+  /**
+   * v0.93.0 (ACCT26 #11): passed by `CalendarEditor` for the Company Holidays editor while a signed-in user's settings
+   * are not ready. Country (which writes the account-held default country), Year, Load Holidays and the US fallback are
+   * greyed out then. Omitted: enabled.
+   */
+  held?: { disabled: boolean; "aria-describedby"?: string };
 }
 
 function loadButtonClass(buttonState: string): string {
@@ -31,7 +37,7 @@ function loadButtonClass(buttonState: string): string {
   return "bg-blue-600 hover:bg-blue-700 text-white";
 }
 
-export function HolidayLoader({ calendar, countries, onUpdate }: HolidayLoaderProps) {
+export function HolidayLoader({ calendar, countries, onUpdate, held }: HolidayLoaderProps) {
   const currentYear = new Date().getFullYear();
   const defaultHolidayCountry = usePreferencesStore((s) => s.preferences.defaultHolidayCountry);
   const updatePreferences = usePreferencesStore((s) => s.updatePreferences);
@@ -268,9 +274,10 @@ export function HolidayLoader({ calendar, countries, onUpdate }: HolidayLoaderPr
         <select
           id={countryId}
           name="holidayCountry"
+          {...held}
           value={selectedCountry}
           onChange={(e) => handleCountryChange(e.target.value)}
-          className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm bg-white dark:bg-gray-700 dark:text-gray-100 max-w-48"
+          className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm bg-white dark:bg-gray-700 dark:text-gray-100 max-w-48 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {countries.map((c) => (
             <option key={c.countryCode} value={c.countryCode}>
@@ -284,11 +291,12 @@ export function HolidayLoader({ calendar, countries, onUpdate }: HolidayLoaderPr
         <select
           id={yearId}
           name="holidayYear"
+          {...held}
           value={presetYear}
           onChange={(e) =>
             handleYearChange(parseInt(e.target.value, 10))
           }
-          className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm bg-white dark:bg-gray-700 dark:text-gray-100"
+          className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm bg-white dark:bg-gray-700 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {[currentYear, currentYear + 1, currentYear + 2].map((y) => (
             <option key={y} value={y}>
@@ -298,14 +306,16 @@ export function HolidayLoader({ calendar, countries, onUpdate }: HolidayLoaderPr
         </select>
         <button
           onClick={loadHolidays}
-          className={`px-3 py-1 text-sm rounded ${loadButtonClass(buttonState)}`}
+          {...held}
+          className={`px-3 py-1 text-sm rounded disabled:opacity-50 disabled:cursor-not-allowed ${loadButtonClass(buttonState)}`}
         >
           {buttonLabel()}
         </button>
         {buttonState === "error" && selectedCountry === "US" && (
           <button
             onClick={loadUSFallback}
-            className="px-3 py-1 text-sm rounded border border-blue-600 text-blue-600 hover:bg-blue-50 dark:hover:bg-gray-600 dark:text-blue-400 dark:border-blue-400"
+            {...held}
+            className="px-3 py-1 text-sm rounded border border-blue-600 text-blue-600 hover:bg-blue-50 dark:hover:bg-gray-600 dark:text-blue-400 dark:border-blue-400 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Use Built-in US Holidays
           </button>

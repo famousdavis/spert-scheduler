@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { APP_VERSION } from "@app/constants";
 import { AI_PRIVACY_URL } from "@app/ai-connectivity-constants";
 import { HeadingRow } from "@ui/components/HeadingRow";
+import { AboutAccountText } from "@ui/account/components/AboutAccountText";
 import { copyrightYear } from "@ui/helpers/copyright-year";
 
 /** The app's GitHub repository and Help Center address, as the Help Center's list (`help.ts`) gives them. */
@@ -91,7 +92,9 @@ function NewTab({ href, children, className, sr = " (opens in a new tab)" }: {
  * `div.sf-about[data-sf=about]`, as `main`'s next child: stylesheet v4 draws all of it (a 672 px column 16 px below the
  * heading row, the type, the guide rows and the Version and license block), so nothing inside carries a utility class or
  * a `dark:` one. The sections are §7's, in its order; the words are William's (2026-11-27): Scheduler's own from the
- * pass's words file, the shared ones from §7. Every ® and ™ is a `.sf-mark` holding the glyph alone.
+ * pass's words file, the shared ones from §7. Every ® and ™ is a `.sf-mark` holding the glyph alone. Since v0.93.0
+ * (ACCT26) "Your data and storage" is the account contract's `AboutAccountText`, and `.sf-about` carries
+ * `data-sf-account="1"` to say so.
  */
 export function AboutPage() {
   return (
@@ -99,7 +102,7 @@ export function AboutPage() {
       <HeadingRow>
         About SPERT<span className="sf-mark">®</span> Scheduler
       </HeadingRow>
-      <div className="sf-about" data-sf="about">
+      <div className="sf-about" data-sf="about" data-sf-account="1">
         <section>
           <h2>
             What is <Title />?
@@ -187,16 +190,7 @@ export function AboutPage() {
 
         <section>
           <h2>Your data and storage</h2>
-          <p>
-            Unless you sign in and choose cloud storage, <Title /> keeps your projects in this browser, on this device,
-            and sends them to no server except through Connect AI, while an assistant is connected. Clearing this
-            site&apos;s data deletes them, so export a backup from time to time.
-          </p>
-          <p>
-            If you sign in, with Google or with a Microsoft work or school account, and choose cloud storage, your
-            projects are saved to your account in Google Firebase, over encrypted (HTTPS) connections. You can then
-            open them on any device and share them with other people.
-          </p>
+          <AboutAccountText />
         </section>
 
         <section className="sf-about-legal" data-sf="about-legal">

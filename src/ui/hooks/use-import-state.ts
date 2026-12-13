@@ -10,7 +10,7 @@ import {
   startTransition,
 } from "react";
 import { flushSync } from "react-dom";
-import { useProjectStore } from "@ui/hooks/use-project-store";
+import { useProjectStore, storedProjectIdsForImport } from "@ui/hooks/use-project-store";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 import { useStorage } from "@ui/providers/StorageProvider";
 import type { StorageMode } from "@ui/providers/StorageProvider";
@@ -39,6 +39,8 @@ export type ImportState =
       projects: Project[];
       conflicts: ConflictInfo[];
       nameConflicts: ConflictInfo[];
+      /** D92-1: the file's projects whose id is stored here but not shown; each is imported as a copy. */
+      hiddenIds: string[];
       decisions: ConflictDecision[];
       preferences?: UserPreferences;
       cloudRefreshed?: boolean;
@@ -69,6 +71,7 @@ function showPreview(
   projects: Project[],
   conflicts: ConflictInfo[],
   nameConflicts: ConflictInfo[],
+  hiddenIds: string[],
   decisions: ConflictDecision[],
   dependencyIssues: ProjectDependencyIssues[],
   preferences?: UserPreferences
@@ -78,6 +81,7 @@ function showPreview(
     projects,
     conflicts,
     nameConflicts,
+    hiddenIds,
     decisions,
     dependencyIssues,
     preferences,
@@ -162,9 +166,9 @@ export function useImportState({
 }: UseImportStateOptions): UseImportStateResult {
   const { mode } = useStorage();
   const { user } = useAuth();
-  // Owner stamped here for adds/copies (importer's uid in cloud, null in local).
+  // Owner stamped here for adds/copies: signed in, the person's uid; signed out, null (v0.93.0, 1c §8 D92-1).
   // Replaces preserve existing.owner inside the store action (pitfall #7).
-  const owner = mode === "cloud" && user ? user.uid : null;
+  const owner = user ? user.uid : null;
 
   const cloudDataLoaded = useProjectStore((s) => s.cloudDataLoaded);
   // WI-112: the cloud sync's own gate, read at confirm. See handleConfirmImport.
@@ -280,7 +284,7 @@ export function useImportState({
       return;
     }
     startTransition(() => {
-      const result = validateImport(rawText, currentProjects);
+      const result = validateImport(rawText, currentProjects, storedProjectIdsForImport());
       if (!result.success) {
         if (isMountedRef.current) {
           setImportState(showError(result.error, result.details));
@@ -304,6 +308,7 @@ export function useImportState({
           projects: result.projects,
           conflicts: result.conflicts,
           nameConflicts: result.nameConflicts,
+          hiddenIds: result.hiddenIds,
           dependencyIssues: result.dependencyIssues,
           decisions: mergedDecisions,
           preferences: result.preferences,
@@ -358,7 +363,8 @@ export function useImportState({
           lastFileTextRef.current = text;
           // Read CURRENT projects at handler-execution time (pitfall #49).
           const { projects } = useProjectStore.getState();
-          const result = validateImport(text, projects);
+          // D92-1: and every id stored in this browser, listed or not (signed in: none).
+          const result = validateImport(text, projects, storedProjectIdsForImport());
           if (!result.success) {
             setImportState(showError(result.error, result.details));
             return;
@@ -373,6 +379,7 @@ export function useImportState({
               result.projects,
               result.conflicts,
               result.nameConflicts,
+              result.hiddenIds,
               decisions,
               result.dependencyIssues,
               result.preferences

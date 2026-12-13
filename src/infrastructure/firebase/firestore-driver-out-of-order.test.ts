@@ -24,6 +24,8 @@ vi.mock("firebase/firestore", () => ({
   deleteDoc: vi.fn(),
   deleteField: vi.fn(() => "__delete__"),
   getDocs: vi.fn(),
+  // v0.93.0 (K7): loadAll reads the list from the server.
+  getDocsFromServer: vi.fn(),
   collection: vi.fn(),
   query: vi.fn(),
   where: vi.fn(),
@@ -33,7 +35,7 @@ vi.mock("firebase/firestore", () => ({
   updateDoc: vi.fn(),
 }));
 
-import { getDocs } from "firebase/firestore";
+import { getDocsFromServer } from "firebase/firestore";
 import { FirestoreDriver } from "./firestore-driver";
 import {
   createProject,
@@ -73,12 +75,12 @@ function projectWithEstimate(min: number, mostLikely: number, max: number): Proj
 
 describe("FirestoreDriver.loadAll with an out-of-order estimate", () => {
   beforeEach(() => {
-    vi.mocked(getDocs).mockReset();
+    vi.mocked(getDocsFromServer).mockReset();
   });
 
   it("loads the project and reads the estimate back verbatim", async () => {
     const project = projectWithEstimate(14, 13, 22);
-    vi.mocked(getDocs).mockResolvedValue({ docs: [docFor(project)] } as never);
+    vi.mocked(getDocsFromServer).mockResolvedValue({ docs: [docFor(project)] } as never);
 
     const result = await new FirestoreDriver(UID).loadAll();
 
@@ -89,7 +91,7 @@ describe("FirestoreDriver.loadAll with an out-of-order estimate", () => {
 
   it("control: a negative estimate is still skipped — the tolerance is for ordering only", async () => {
     const project = projectWithEstimate(-1, 13, 22);
-    vi.mocked(getDocs).mockResolvedValue({ docs: [docFor(project)] } as never);
+    vi.mocked(getDocsFromServer).mockResolvedValue({ docs: [docFor(project)] } as never);
 
     const result = await new FirestoreDriver(UID).loadAll();
 

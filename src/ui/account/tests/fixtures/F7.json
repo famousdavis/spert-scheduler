@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "fixture": "F7",
+    "release": "v0.92.3",
+    "sha": "7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:29:25.725Z",
+    "how": "W signed in with local storage, made a New Project (owner null), signed out (D5 keeps W's namespace). The v0.93.0 load's first report is U, another person.",
+    "uids": {
+      "U": "uid-ulla",
+      "W": "uid-wren"
+    },
+    "expected": "1d §7.3 F7: \"untouched by U; if it is L's, its end step at U's settle\"",
+    "capture": {
+      "state": "F7",
+      "pages": [
+        "---- page F7:1 (v0.92.3) starts on an empty browser"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": null
+    }
+  },
+  "localStorage": {
+    "spert:project-index:uid-wren": "[\"fe07e851-ca0d-4d40-91d8-cbbc40ed2e9c\"]",
+    "spert:project:uid-wren:fe07e851-ca0d-4d40-91d8-cbbc40ed2e9c": "{\"id\":\"fe07e851-ca0d-4d40-91d8-cbbc40ed2e9c\",\"name\":\"Wren's reading list\",\"createdAt\":\"2026-12-12T16:29:25.123Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"66d4ebcc-da6d-4619-a7ea-496c0f903c37\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"9f57a1c6-f473-4f12-bb88-7f4675f19596\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"a6f465b1-012f-47fc-a238-7953aaee4317\",\"name\":\"Draft the plan\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"8d8e2b87-9ed6-4275-917d-7ac479a893e0\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [],
+    "settings": null
+  },
+  "firstReport": "uid-ulla",
+  "oldMode": "local"
+}

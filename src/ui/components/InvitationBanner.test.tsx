@@ -23,11 +23,6 @@ vi.mock("@ui/providers/AuthProvider", () => ({
   useAuth: () => ({ user: env.user, firebaseAvailable: env.firebaseAvailable }),
 }));
 vi.mock("@ui/providers/StorageProvider", () => ({ useStorage: () => ({ mode: env.mode }) }));
-vi.mock("@ui/hooks/useSignInWithTosGate", () => ({
-  useSignInWithTosGate: () => ({
-    consentOpen: false, handleGoogleClick: vi.fn(), handleMicrosoftClick: vi.fn(), handleCancel: vi.fn(), handleAccept: vi.fn(),
-  }),
-}));
 
 import { InvitationBanner } from "./InvitationBanner";
 
@@ -55,20 +50,27 @@ describe("each state's notice", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("pre_auth, signed out: info, the invitation and the sign-in buttons", () => {
+  // v0.93.0 (ACCOUNT-CONTRACT §10): the signed-out banner says the module's sentence and offers the two sign-in buttons
+  // (WP5's SignInChoices, through the one sign-in hook), as the Account dialog does. Rewritten from v0.92.3's "Sign in to
+  // claim your invitation." and its three-way buttons. Falsifier: InvitationBanner.tsx · drop `<SignInChoices …/>` → red.
+  it("pre_auth, signed out: info, the contract's sentence and the two sign-in buttons", () => {
     render(<InvitationBanner {...props({ state: "pre_auth" })} />);
     expect(root()).toHaveClass("sf-notice", "sf-notice--info");
-    expect(screen.getByText(/invited to a SPERT® Scheduler project/)).toBeInTheDocument();
-    expect(screen.getByText("Sign in to claim your invitation.")).toBeInTheDocument();
-    expect(screen.getAllByRole("button").length).toBeGreaterThanOrEqual(3);
+    expect(root()).toHaveTextContent(
+      "You've been invited to a SPERT® Scheduler project. Sign in with the email address that received this invitation.",
+    );
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Sign in with Microsoft" })).toBeEnabled();
   });
 
-  it("pre_auth without Firebase: says cloud sign-in is unavailable, with no sign-in buttons", () => {
+  // v0.93.0: with no Firebase, both buttons stay, disabled, with the module's line (contract §5), as in the dialog.
+  // Rewritten from "Cloud sign-in is unavailable in this build." Falsifier: pass `firebaseAvailable` true → red.
+  it("pre_auth without Firebase: both sign-in buttons disabled, with the no-Firebase line", () => {
     env.firebaseAvailable = false;
     render(<InvitationBanner {...props({ state: "pre_auth" })} />);
-    expect(screen.getByText("Cloud sign-in is unavailable in this build.")).toBeInTheDocument();
-    expect(screen.queryByText("Sign in to claim your invitation.")).toBeNull();
-    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByText("Sign-in isn't available in this build.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sign in with Microsoft" })).toBeDisabled();
   });
 
   it("R10: pre_auth with a signed-in user shows claiming's 'Verifying invitation…', never 'Signing you in…'", () => {
@@ -87,12 +89,13 @@ describe("each state's notice", () => {
     expect(screen.getByText("Verifying invitation…")).toBeInTheDocument();
   });
 
-  it("claimed in local mode: success, the names, and the Settings hint", () => {
+  // v0.93.0 (contract §10: every local-mode tail is deleted). Falsifier: put back the hint → red.
+  it("claimed signed out: success and the names, with no local-mode Settings hint", () => {
     env.user = { uid: "u1" };
     render(<InvitationBanner {...props({ state: "claimed", claimedNames: ["Apollo", "Gemini"] })} />);
     expect(root()).toHaveClass("sf-notice--success");
     expect(screen.getByText("You now have access to: Apollo, Gemini")).toBeInTheDocument();
-    expect(screen.getByText("Switch to Cloud Storage in Settings to view this project.")).toBeInTheDocument();
+    expect(screen.queryByText(/Switch to Cloud Storage/)).toBeNull();
   });
 
   it("claimed in cloud mode: no hint", () => {

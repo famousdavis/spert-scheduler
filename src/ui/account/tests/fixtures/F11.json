@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "fixture": "F11",
+    "release": "v0.19.1 → v0.92.3",
+    "sha": "90f483146e9f961f20192a43b0938d9aa9f5b7a8 → 7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:31:40.718Z",
+    "how": "v0.19.1, signed out: a project page's remembered scenario (`setLastScenarioId` → `spert:active-scenarios`) and the Calendar page's country list (HolidayLoader → `fetchAvailableCountries` → `saveCachedCountries` → `spert:nager-countries`, the Nager API faked). Then a v0.92.3 load: the unscoped project keys move to `local`; the two renamed keys stay.",
+    "uids": {},
+    "expected": "1d §7.3 F11: \"untouched\"",
+    "capture": {
+      "state": "F11",
+      "pages": [
+        "---- page F11:1 (v0.19.1) starts on an empty browser",
+        "---- page LEGACY:2 (v0.92.3) loads state F11-p1"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": null
+    }
+  },
+  "localStorage": {
+    "spert:active-scenarios": "{\"c2dc3beb-92bf-4d77-8561-fb7350fff1b8\":\"6ef249b3-84e1-4b66-b8b0-ee67f281b887\"}",
+    "spert:nager-countries": "[{\"countryCode\":\"NZ\",\"name\":\"New Zealand\"},{\"countryCode\":\"PT\",\"name\":\"Portugal\"},{\"countryCode\":\"US\",\"name\":\"United States\"}]",
+    "spert:project-index:local": "[\"c2dc3beb-92bf-4d77-8561-fb7350fff1b8\"]",
+    "spert:project:local:c2dc3beb-92bf-4d77-8561-fb7350fff1b8": "{\"id\":\"c2dc3beb-92bf-4d77-8561-fb7350fff1b8\",\"name\":\"Office relocation\",\"createdAt\":\"2026-12-12T16:31:19.829Z\",\"schemaVersion\":10,\"scenarios\":[{\"id\":\"56ce145e-b1f1-4b93-9281-4f84074a2ce8\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"f95cbdd3-94f0-4d07-a6e9-57e5cedc931e\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"normal\",\"status\":\"planned\"},{\"id\":\"dde9215e-b87d-402b-88bf-e88c173f4463\",\"name\":\"Draft the plan\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"mediumConfidence\",\"distributionType\":\"normal\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"normal\",\"trialCount\":10000,\"rngSeed\":\"e2c9b8a6-4d6e-4c59-ba2f-5dbda2ee78c1\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":50,\"heuristicMaxPercent\":200,\"dependencyMode\":false}},{\"id\":\"6ef249b3-84e1-4b66-b8b0-ee67f281b887\",\"name\":\"Fast track\",\"startDate\":\"2026-12-12\",\"activities\":[],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"mediumConfidence\",\"defaultDistributionType\":\"normal\",\"trialCount\":50000,\"rngSeed\":\"a943a48d-397f-4490-ae47-2e09000b87e1\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":50,\"heuristicMaxPercent\":200,\"dependencyMode\":false}}]}"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [],
+    "settings": null
+  },
+  "firstReport": null,
+  "oldMode": "local"
+}

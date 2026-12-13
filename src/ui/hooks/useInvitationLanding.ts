@@ -4,8 +4,6 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@ui/providers/AuthProvider";
-import { useStorage } from "@ui/providers/StorageProvider";
-import { useProjectStore } from "@ui/hooks/use-project-store";
 import { INVITE_SESSION_KEY } from "@app/constants";
 import {
   INVITE_CLAIM_SETTLED_EVENT,
@@ -45,13 +43,13 @@ import { THIS_APP_ID, UNTITLED, appDisplayName } from "@ui/helpers/claim-wording
  *    sessionStorage (those are owned by the IIFE). It reads the module sentinel, never the key, so a reload of the
  *    tab does NOT bring the banner back, though the key survives it; a later sign-in from the header then shows the
  *    claim's outcome with no banner before it. Kept so (WI-3 ruling R19): that person did arrive by invite.
- *  - **Effect 2** ([state]): when entering `pre_auth`, auto-switches to cloud
- *    storage mode IFF Firebase is available AND there are zero local projects.
- *    Lesson 28: never wipe local data — if local projects exist, the user gets
- *    a Settings hint in the `claimed` banner instead.
+ *  - **Effect 2 is deleted** (v0.93.0, ACCT26; ACCOUNT-CONTRACT §10, design 1d §3.8, L-09): there is no storage
+ *    mode to switch, and the empty-browser auto-switch to cloud storage is gone with every local-mode tail.
  *  - **The sign-in edges** (`authEdge`) are applied during render, not in an effect, so they cost no
  *    `react-hooks/set-state-in-effect` warning (WI-3 contract note 20): `pre_auth` → `claiming` once a user is
- *    signed in; `claiming` → `idle`, the key consumed, when the user signs out (R2).
+ *    signed in; `claiming` → `idle` when the user signs out (R2). Since v0.93.0 the KEY is the session's (§10): a
+ *    sign-out by choice and a change of person clear it (`src/ui/account/session/invite-token.ts`), and every other
+ *    kind keeps it, so this edge no longer consumes it.
  *  - **Effect 3** ([]): `spert:models-changed` → `claimed` or `claimed_elsewhere` (`fileClaimedRows`). Gated on the
  *    `INVITE_SESSION_KEY` so a normal sign-in by a user with pending invitations doesn't flash a banner — only
  *    post-invite-link arrivals trigger this state.
@@ -59,8 +57,8 @@ import { THIS_APP_ID, UNTITLED, appDisplayName } from "@ui/helpers/claim-wording
  *  - **Effect 5** ([state]): the 30-second last resort, from `claiming`: `failed` with the timeout wording. Not the
  *    failure channel; every answer the server gives settles through Effect 3 or 4.
  *
- * Every outcome, the timer, sign-out during `claiming` and `dismiss()` consume the key before setting state (Lesson 59),
- * so a late event cannot bring a banner back.
+ * Every outcome, the timer and `dismiss()` consume the key before setting state (Lesson 59), so a late event cannot
+ * bring a banner back.
  *
  * Lifted to `Layout.tsx` (single call site) so the state machine is one
  * instance and `state` can gate the other banners' visibility — a per-banner
@@ -156,8 +154,7 @@ function consumeInviteKey(): void {
 const GRACE_TIMEOUT_MS = 30_000;
 
 export function useInvitationLanding(): UseInvitationLandingResult {
-  const { switchMode } = useStorage();
-  const { user, firebaseAvailable } = useAuth();
+  const { user } = useAuth();
   const [landing, setLanding] = useState<Landing>({ state: "idle" });
   const state = landing.state;
 
@@ -165,10 +162,7 @@ export function useInvitationLanding(): UseInvitationLandingResult {
   // condition is false again once the new state is in, so this settles in one extra render. Sign-out during
   // `claiming` consumes the key (R2), which is idempotent under StrictMode's double render.
   const edge = authEdge(landing, user !== null);
-  if (edge !== null) {
-    if (edge.state === "idle") consumeInviteKey();
-    setLanding(edge);
-  }
+  if (edge !== null) setLanding(edge);
 
   // Effect 1 — pre_auth transition. Pure state-transition; the URL strip and
   // sessionStorage write are owned by the module-level IIFE (v0.42.2 fix).
@@ -177,21 +171,6 @@ export function useInvitationLanding(): UseInvitationLandingResult {
     if (capturedTokenThisLoad) setLanding({ state: "pre_auth" });
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
-
-  // Effect 2 — Auto-flip to cloud mode when entering pre_auth, but only if the
-  // user has no local projects (Lesson 28: never wipe local data on invite-link
-  // arrival). SD-6 (v0.79.8 audit): only for a SIGNED-OUT user — a crafted invite
-  // link on an empty-list page (/about, /changelog) must not silently switch a
-  // signed-in user's storage mode and skip the migration confirmation.
-  // Imperative project-count read — does NOT re-fire on count changes by design.
-  useEffect(() => {
-    if (state !== "pre_auth") return;
-    if (!firebaseAvailable) return;
-    if (user !== null) return;
-    const localProjectCount = useProjectStore.getState().projects.length;
-    if (localProjectCount > 0) return;
-    switchMode("cloud");
-  }, [state, firebaseAvailable, user, switchMode]);
 
   // Effect 3 — rows claimed. Gated on the SESSION_KEY so a normal sign-in
   // (not via invite link) won't flash the banner even if the user has pending

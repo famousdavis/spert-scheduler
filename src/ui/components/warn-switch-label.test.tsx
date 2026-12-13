@@ -11,8 +11,6 @@
 
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { NotificationsSection } from "./NotificationsSection";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 
@@ -37,12 +35,6 @@ describe("v0.86.1: the caution's off-switch is named by the words beside it", ()
     expect(toggle).toHaveAttribute("aria-checked", "false");
   });
 
-  it("the Storage & Sign In window's switch carries the same name as the words beside it", () => {
-    const source = readFileSync(join("src", "ui", "components", "StorageLoginModal.tsx"), "utf8");
-    const toggle = source.slice(source.indexOf("function NotificationsToggle("));
-    const end = toggle.indexOf("\n}\n");
-    const body = toggle.slice(0, end);
-    expect(body).toContain(`            ${LABEL}\n`);
-    expect(body.match(/<ToggleSwitch ariaLabel="([^"]*)"/)?.[1]).toBe(LABEL);
-  });
+  // v0.93.0 (ACCT26 WP4c): the Storage & Sign In window and its Notifications switch are retired (ACCOUNT-CONTRACT
+  // §11.2); Settings → Notifications, above, is the one place the switch lives.
 });

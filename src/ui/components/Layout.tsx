@@ -10,7 +10,6 @@ import { ToastContainer } from "./ToastContainer";
 import { useAnnouncerStore } from "@ui/hooks/use-announcer";
 import { ConfirmHost } from "./ConfirmHost";
 import { KeyboardShortcutsModal } from "./KeyboardShortcutsModal";
-import { StorageLoginModal } from "./StorageLoginModal";
 import { AppHeader } from "./AppHeader";
 import { AppNav } from "./AppNav";
 import { AppFooter } from "./AppFooter";
@@ -19,8 +18,13 @@ import { LocalStorageWarningBanner } from "./LocalStorageWarningBanner";
 import { InvitationBanner } from "./InvitationBanner";
 import { AiTeardownBanner } from "./AiTeardownBanner";
 import { useCloudSync } from "@ui/hooks/use-cloud-sync";
+import { useAccountNavigation } from "@ui/account/session/navigation";
 import { useInvitationLanding } from "@ui/hooks/useInvitationLanding";
 import { bodyCapped } from "@ui/helpers/active-nav";
+import { useSessionStore } from "@ui/account/session/session-store";
+import {
+  AccountDialogHost, CandidatesLineSlot, MovedLineSlot, RestoringBody, SessionNotices,
+} from "@ui/account/AccountSurfaces";
 
 /**
  * The SPERT® Suite app frame (FRAME26, contract `spert-suite-docs/suite/frame/FRAME-CONTRACT.md`, v0.88.0), around
@@ -39,7 +43,8 @@ export function Layout() {
   const { pathname } = useLocation();
   const loadPreferences = usePreferencesStore((s) => s.loadPreferences);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+  // §9.1: with the hint, the body shows the frame's loading state until the session settles (a change of person too).
+  const restoring = useSessionStore((s) => s.status === "restoring");
   const announcement = useAnnouncerStore((s) => s.text);
 
   // Initialize theme (applies dark class to document)
@@ -47,6 +52,9 @@ export function Layout() {
 
   // Initialize cloud sync (no-op when in local mode)
   useCloudSync();
+
+  // v0.93.0 (ACCT26): the session's steps go to the collection screen from outside React (§6.2 step 3, §8 step 6).
+  useAccountNavigation();
 
   // Sole `useInvitationLanding()` call site — passed as props to InvitationBanner
   // and used here to gate FirstRunBanner / LocalStorageWarningBanner visibility
@@ -83,11 +91,12 @@ export function Layout() {
   return (
     <div className="sf-app" data-sf="app">
       <a href="#main" className="sf-skip" data-sf="skip">Skip to main content</a>
-      <AppHeader onOpenAuthModal={() => setAuthModalOpen(true)} />
+      <AppHeader />
       <AppNav />
-      {/* App-wide notices, in the suite's order (contract §6): the invitation, then the other app-wide banner (a failed
-          AI-session teardown), then the terms, then the caution. InvitationBanner takes precedence: while it shows,
-          the terms and the caution stay hidden. */}
+      {/* App-wide notices, in ACCOUNT-CONTRACT §11.1's order (FRAME §6): the invitation; the AI-session teardown banner
+          (as today); the first run; the Terms sign-out; signed out elsewhere; the local-storage caution (settled signed
+          out only); the moved line (signed out); the candidates line (signed in, the collection screen only). While the
+          invitation banner shows, the first run and the caution stay hidden. */}
       <div className="sf-col sf-notices no-print" data-sf="notices">
         <InvitationBanner
           state={invite.state}
@@ -100,14 +109,17 @@ export function Layout() {
             security warning the user needs to see; self-hides when nothing is pending. */}
         <AiTeardownBanner />
         {invite.state === "idle" && <FirstRunBanner />}
+        <SessionNotices />
         {invite.state === "idle" && <LocalStorageWarningBanner />}
+        <MovedLineSlot />
+        <CandidatesLineSlot />
       </div>
       <main
         id="main"
         className={bodyCapped(pathname) ? "sf-col sf-main sf-main--capped" : "sf-col sf-main"}
         data-sf="main"
       >
-        <Outlet />
+        {restoring ? <RestoringBody /> : <Outlet />}
       </main>
       <AppFooter onOpenShortcuts={() => setShortcutsOpen(true)} />
       <ToastContainer />
@@ -122,10 +134,7 @@ export function Layout() {
         open={shortcutsOpen}
         onOpenChange={setShortcutsOpen}
       />
-      <StorageLoginModal
-        open={authModalOpen}
-        onOpenChange={setAuthModalOpen}
-      />
+      <AccountDialogHost />
     </div>
   );
 }

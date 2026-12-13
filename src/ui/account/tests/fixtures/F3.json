@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "fixture": "F3",
+    "release": "v0.92.3",
+    "sha": "7e7de54387cf1d3aad02072c1a2dc60483644ac3",
+    "captured": "2026-12-12T16:29:01.951Z",
+    "how": "F2's page, then the account dialog's Sign out (`useAuth().signOut()`, Path 1) with local storage chosen: D5 (v0.92.2) keeps U's namespace and settings; the acceptance is removed.",
+    "uids": {
+      "U": "uid-ulla"
+    },
+    "expected": "1d §7.3 F3: \"the same, with no hint\"",
+    "capture": {
+      "state": "F3",
+      "pages": [
+        "---- page F2:1 (v0.92.3) starts on an empty browser"
+      ],
+      "accountRowsAre": "the documents U can read (members has U), as the fake Firestore holds them at capture",
+      "sessionAtCapture": null
+    }
+  },
+  "localStorage": {
+    "spert:project-index:uid-ulla": "[\"5b5753aa-d831-4cdb-976c-5575d5bcebe4\",\"7a6baac3-8160-4484-98f4-cc8225613100\",\"cbefc192-aefa-49e8-8271-cd716d6f5013\"]",
+    "spert:project:uid-ulla:5b5753aa-d831-4cdb-976c-5575d5bcebe4": "{\"id\":\"5b5753aa-d831-4cdb-976c-5575d5bcebe4\",\"name\":\"Ulla's office move\",\"createdAt\":\"2026-12-12T16:29:00.924Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"638b3254-2b43-44ee-a55c-647c820d2d6e\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"4166bdad-ce8c-4776-8907-1c36d0e5009f\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"highConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"9583ac3a-c8e6-4c0b-829e-47d76815c0b1\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"highConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"fb09d2a4-3ba2-4930-9e25-00b35b2ff657\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"highConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"highConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"dcc9cbad-8b79-437f-a04e-66d15217b8d2\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:uid-ulla:7a6baac3-8160-4484-98f4-cc8225613100": "{\"id\":\"7a6baac3-8160-4484-98f4-cc8225613100\",\"name\":\"Ulla's budget review\",\"createdAt\":\"2026-12-12T16:29:01.417Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"34f04f93-f05c-4211-a53d-d82ddda0b884\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"02a2760e-5f6b-419d-99d0-15b2b9263ed6\",\"name\":\"Gather requirements\",\"min\":2,\"mostLikely\":4,\"max\":8,\"confidenceLevel\":\"highConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"7d7b470d-faef-4b4d-8fc8-d3b682d0ce8b\",\"name\":\"Draft the plan\",\"min\":3,\"mostLikely\":5,\"max\":9,\"confidenceLevel\":\"highConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"highConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"1634b13d-f26e-4086-833e-9ff1ddd43d4b\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:project:uid-ulla:cbefc192-aefa-49e8-8271-cd716d6f5013": "{\"id\":\"cbefc192-aefa-49e8-8271-cd716d6f5013\",\"name\":\"Ulla's office move (Copy)\",\"createdAt\":\"2026-12-12T16:29:01.885Z\",\"schemaVersion\":27,\"owner\":null,\"scenarios\":[{\"id\":\"b5f7d7d2-68da-464f-a96f-a9c4022612b0\",\"name\":\"Baseline\",\"startDate\":\"2026-12-12\",\"activities\":[{\"id\":\"0e092084-e7af-473f-a2c4-878dd45bfa70\",\"name\":\"Survey the site\",\"min\":1,\"mostLikely\":2,\"max\":4,\"confidenceLevel\":\"highConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"c8b62f5d-3d6c-4022-aa75-fd76568db80f\",\"name\":\"Order materials\",\"min\":2,\"mostLikely\":3,\"max\":6,\"confidenceLevel\":\"highConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"},{\"id\":\"1e01b91b-0bd5-4450-9ef1-5c07883407e7\",\"name\":\"Assemble\",\"min\":4,\"mostLikely\":6,\"max\":12,\"confidenceLevel\":\"highConfidence\",\"distributionType\":\"triangular\",\"status\":\"planned\"}],\"dependencies\":[],\"milestones\":[],\"settings\":{\"defaultConfidenceLevel\":\"highConfidence\",\"defaultDistributionType\":\"triangular\",\"trialCount\":10000,\"rngSeed\":\"dcc9cbad-8b79-437f-a04e-66d15217b8d2\",\"probabilityTarget\":0.5,\"projectProbabilityTarget\":0.95,\"heuristicEnabled\":false,\"heuristicMinPercent\":75,\"heuristicMaxPercent\":200,\"dependencyMode\":false,\"parkinsonsLawEnabled\":true},\"bands\":[]}]}",
+    "spert:user-preferences:uid-ulla": "{\"defaultTrialCount\":10000,\"defaultDistributionType\":\"triangular\",\"defaultConfidenceLevel\":\"highConfidence\",\"defaultActivityTarget\":0.5,\"defaultProjectTarget\":0.95,\"dateFormat\":\"YYYY/MM/DD\",\"autoRunSimulation\":false,\"theme\":\"system\",\"storeFullSimulationData\":false,\"defaultHeuristicEnabled\":false,\"defaultHeuristicMinPercent\":75,\"defaultHeuristicMaxPercent\":200,\"defaultDependencyMode\":false,\"defaultParkinsonsLawEnabled\":true,\"ganttViewMode\":\"deterministic\",\"ganttShowToday\":true,\"ganttShowCriticalPath\":true,\"ganttShowProjectName\":false,\"ganttShowArrows\":true,\"workDays\":[1,2,3,4,5],\"suppressLocalStorageWarning\":false}"
+  },
+  "sessionStorage": {},
+  "account": {
+    "rows": [],
+    "settings": null
+  },
+  "firstReport": null,
+  "oldMode": "local"
+}

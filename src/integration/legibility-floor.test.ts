@@ -290,14 +290,13 @@ describe('legibility floor: no numeric font size below 12 outside print', () => 
  * quietly relocated or swapped for a different site. Comparing the exact set
  * fails in both directions and names the offender either way.
  *
- * The six survivors are informed exceptions, verified at source: contrast
+ * The five survivors (six until v0.93.0 retired the Storage & Sign In window) are informed exceptions, verified at source: contrast
  * minima govern text, and none of these render informational text.
  */
 const RULED_EXCEPTIONS: Record<string, string> = {
   // Re-keyed :198 → :201 in v0.75.0, as :986 → :989 above. Not a new site.
   // Re-keyed :201 → :202 in WI-172 (v0.86.0): byte-identical, moved down by the gantt-sections import. Not a new site.
   'src/ui/charts/GanttChart.tsx:202': 'disabled state, paired with cursor-not-allowed',
-  'src/ui/components/StorageLoginModal.tsx:135': 'the disabled half of a ternary',
   'src/ui/components/UnifiedActivityRow.tsx:546': 'icon-only control, no text node',
   // Re-keyed :117 → :140 in WI-62: the same drag handle, byte-identical, moved down by the
   // Compare-limit helper and prop added above it (WI-87). Not a new site.

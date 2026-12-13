@@ -2,115 +2,29 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  useMemo,
-  useCallback,
-} from "react";
-import type { ReactNode } from "react";
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut as firebaseSignOut,
-  GoogleAuthProvider,
-  OAuthProvider,
-} from "firebase/auth";
-import type { User as FirebaseUser } from "firebase/auth";
-import {
-  doc,
-  getDoc,
-  setDoc,
-  serverTimestamp,
-} from "firebase/firestore";
-import {
-  auth,
-  db,
-  isFirebaseAvailable,
-} from "@infrastructure/firebase/firebase";
-import { sanitizeForFirestore } from "@infrastructure/firebase/firestore-sanitize";
-import { runSignOutCleanup } from "@infrastructure/persistence/sign-out-cleanup-registry";
-import { readPersistedStorageMode } from "@infrastructure/persistence/storage-mode";
-import { classifyPopupError, SIGN_IN_POPUP_BLOCKED } from "./auth-errors";
-import { claimPendingInvitationsAndNotify } from "./claim-pending-invitations";
-import {
-  TOS_VERSION,
-  PRIVACY_POLICY_VERSION,
-  APP_ID,
-  LS_TOS_ACCEPTED_VERSION,
-  LS_TOS_WRITE_PENDING,
-} from "@app/legal-constants";
-import { denormalizeLastFirst } from "@ui/helpers/auth-name";
-import { toast } from "@ui/hooks/use-notification-store";
-
-// v0.47.2 — sign-out classification flags for the user-facing wipe
-// notification. The v0.42.6 (M4) hardening wipes the active UID localStorage
-// namespace on every sign-out path; until v0.47.2 this was completely silent.
-// We now toast the user when the wipe was unanticipated.
-// WI-118: only a UID namespace is wiped. Until the app has followed a signed-in
-// user to their storage, the active namespace is this browser's signed-out one
-// ("local"), which is never wiped — so a sign-out before any user is shown (the
-// app's own, from inside a sign-in, or a session that ends during one) wipes
-// nothing (owner ruling, 2026-10-10).
-//
-// expectedSignOut: set to `true` when the app itself initiates sign-out
-//   because the user clicked Sign Out (StorageLoginModal → SignOutConfirmModal
-//   → useAuth().signOut(), which is Path 1). The modal already explained the
-//   wipe, so the subsequent onAuthStateChanged(null) suppresses the toast.
-//
-// wasSignedIn: tracks whether we have seen a non-null firebaseUser this
-//   session. Distinguishes a transition from signed-in to signed-out (Path 2
-//   or 3 — toast eligible) from a first page load with no auth session at all
-//   (no toast — there is no cached state to explain).
-//
-// Both are module-level rather than refs because AuthProvider is a singleton
-// component mounted once at app boot. They survive React commits but are
-// dropped (correctly) on full page reload. HMR may leave them in an
-// inconsistent state during dev; production boots fresh.
-let expectedSignOut = false;
-let wasSignedIn = false;
-// WI-118: set when the app signs the user out because the terms acceptance on record is out of date (Path 2), so
-// the null callback says so instead of the session-ended message. Cleared again when a session opens: if the session
-// had already ended when the terms were found out of date, that sign-out changes no user, Firebase reports no null,
-// and the flag would otherwise reach a later session's end.
-let termsSignOut = false;
-
-/** The message for a session that ended without the user signing out here (Path 3), with cloud storage chosen. */
-const SESSION_ENDED_MESSAGE =
-  "Your session ended on this device, and locally-cached projects were removed. Your projects are safe in cloud storage — sign in again to restore them.";
+import { useMemo } from "react";
+import { isFirebaseAvailable } from "@infrastructure/firebase/firebase";
+import { AccountProvider } from "@ui/account/AccountProvider";
+import { popupSignIn, signOutByChoice } from "@ui/account/session/controller";
+import { useSessionStore } from "@ui/account/session/session-store";
+import { resetAccountSessionForTests } from "@ui/account/session/test-reset";
 
 /**
- * ACCT26 (v0.92.2): the message for Path 3 with local storage chosen, where the session's end keeps the projects the
- * user saved while signed in, hidden in this browser (owner ruling, 2026-12-06 (ACCT26 D5)).
+ * v0.93.0 (ACCT26): a thin shim over the ONE session owner, `AccountProvider` (`src/ui/account/AccountProvider.tsx`),
+ * for the consumers that read `useAuth()`. `user` is the SETTLED person (null while restoring and signed out);
+ * `loading` is "restoring". The sign-in and sign-out logic, the Terms check, the profile writes and the notices all
+ * live in `src/ui/account/session/`.
+ *
+ * ⚠️ Kept for the consumers WP4c rewires: `signInWithGoogle` / `signInWithMicrosoft` open the popup only (the Terms
+ * gate is `useSignIn`'s), and `signOut` is the sign-out by choice (it can stop at §8.1's question).
  */
-const SESSION_ENDED_LOCAL_MESSAGE =
-  "Your session ended on this device. The projects you saved here while signed in are kept in this browser — sign in again to see them.";
 
-/** Which Path 3 message is true: it depends on the storage the user chose, which a session's end does not change. */
-function sessionEndedMessage(): string {
-  return readPersistedStorageMode() === "cloud" ? SESSION_ENDED_MESSAGE : SESSION_ENDED_LOCAL_MESSAGE;
-}
+export { AccountProvider as AuthProvider };
 
-/**
- * WI-118: the message for Path 2. The sign-out happens before the app has shown the user's projects, and it clears
- * neither those nor this browser's signed-out projects. Signing in again asks for the acceptance (owner ruling,
- * 2026-10-10).
- */
-const TERMS_SIGN_OUT_MESSAGE =
-  "You were signed out because you haven’t accepted the current Terms of Service and Privacy Policy. Sign in again to review and accept them — your projects are safe.";
-
-/** Reset the module-level sign-out classification flags between tests. Never
- *  call from production code. Mirrors the test-only reset pattern of
- *  `_resetLegacyMigrationForTests()` in `local-storage-repository.ts` (the
- *  eslint-disable below is required because this is a component module, unlike
- *  that precedent). Required for TC-5/TC-6 test-order independence. */
-// eslint-disable-next-line react-refresh/only-export-components -- test-only helper for module-level sign-out flags
+/** Tests only (the pre-v0.93.0 name, kept for the existing suites): a new page's session. */
+// eslint-disable-next-line react-refresh/only-export-components -- test-only reset, as before v0.93.0
 export function _resetSignOutFlagsForTests(): void {
-  expectedSignOut = false;
-  wasSignedIn = false;
-  termsSignOut = false;
+  resetAccountSessionForTests();
 }
 
 export interface AuthUser {
@@ -122,6 +36,7 @@ export interface AuthUser {
 
 interface AuthContextValue {
   user: AuthUser | null;
+  /** Restoring (§9.1). */
   loading: boolean;
   firebaseAvailable: boolean;
   signInWithGoogle: () => Promise<void>;
@@ -129,348 +44,24 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+const signInWithGoogle = async () => {
+  await popupSignIn("google");
+};
+const signInWithMicrosoft = async () => {
+  await popupSignIn("microsoft");
+};
+const signOut = async () => {
+  await signOutByChoice();
+};
 
-function toAuthUser(fbUser: FirebaseUser): AuthUser {
-  return {
-    uid: fbUser.uid,
-    email: fbUser.email,
-    displayName: fbUser.displayName,
-    photoURL: fbUser.photoURL,
-  };
-}
-
-// ── ToS Firestore helpers (used inside onAuthStateChanged) ──
-
-/**
- * Branch A: User just accepted consent and signed in.
- * Write the acceptance record to Firestore with read-before-write pattern.
- */
-async function writeTosAcceptance(fbUser: FirebaseUser): Promise<void> {
-  if (!db) {
-    // No Firestore available — still finalise local state so the user
-    // is not re-prompted on a broken/offline configuration.
-    localStorage.setItem(LS_TOS_ACCEPTED_VERSION, TOS_VERSION);
-    localStorage.removeItem(LS_TOS_WRITE_PENDING);
-    return;
-  }
-  try {
-    const docRef = doc(db, "users", fbUser.uid);
-    const snap = await getDoc(docRef);
-
-    const authProvider = fbUser.providerData[0]?.providerId ?? "unknown";
-
-    if (!snap.exists()) {
-      // Case (a): Document missing — full write including appId
-      await setDoc(docRef, {
-        acceptedAt: serverTimestamp(),
-        tosVersion: TOS_VERSION,
-        privacyPolicyVersion: PRIVACY_POLICY_VERSION,
-        appId: APP_ID,
-        authProvider,
-      });
-    } else {
-      const data = snap.data();
-      if (data.tosVersion !== TOS_VERSION) {
-        // Case (b): Version mismatch — merge write WITHOUT appId (preserves original first-acceptance app)
-        await setDoc(
-          docRef,
-          {
-            acceptedAt: serverTimestamp(),
-            tosVersion: TOS_VERSION,
-            privacyPolicyVersion: PRIVACY_POLICY_VERSION,
-            authProvider,
-          },
-          { merge: true }
-        );
-      }
-      // Case (c): Version matches — skip write
-    }
-
-    // Finalise local state only after the setDoc (if any) succeeded. On
-    // failure the catch block leaves LS_TOS_WRITE_PENDING set so the next
-    // sign-in retries Branch A and creates the Firestore record.
-    localStorage.setItem(LS_TOS_ACCEPTED_VERSION, TOS_VERSION);
-    localStorage.removeItem(LS_TOS_WRITE_PENDING);
-  } catch (e) {
-    // Firestore error — allow user through, but leave PENDING set so the
-    // next sign-in retries Branch A.
-    console.error("ToS acceptance write failed:", e);
-  }
-}
-
-/**
- * Branch B: Returning user check.
- * Returns true if user should proceed, false if sign-out is needed.
- */
-async function checkReturningUserTos(fbUser: FirebaseUser): Promise<boolean> {
-  // Fast path: localStorage shows current version
-  const cached = localStorage.getItem(LS_TOS_ACCEPTED_VERSION);
-  if (cached === TOS_VERSION) return true;
-
-  // No db means Firebase isn't fully configured — allow through
-  if (!db) return true;
-
-  try {
-    const docRef = doc(db, "users", fbUser.uid);
-    const snap = await getDoc(docRef);
-
-    if (snap.exists() && snap.data().tosVersion === TOS_VERSION) {
-      // Firestore has current version — cache locally and proceed
-      localStorage.setItem(LS_TOS_ACCEPTED_VERSION, TOS_VERSION);
-      return true;
-    }
-
-    // Document missing or version outdated — must re-accept
-    return false;
-  } catch (e) {
-    // Firestore read failed (network error, permission denied) — allow through
-    console.error("ToS version check failed:", e);
-    return true;
-  }
-}
-
-/**
- * Dual-write the user profile on every sign-in.
- *
- * Writes both the per-app `spertscheduler_profiles/{uid}` doc (legacy, retained
- * for backward compatibility) and the suite-wide `spertsuite_profiles/{uid}` doc
- * that the bulk-invitation Cloud Functions read to discover existing users.
- *
- * Display name is denormalized at write time — Microsoft AD's "Last, First" form
- * is converted to natural "First Last" so downstream consumers (email templates,
- * UI chips, member lists) all see the same canonical value.
- *
- * `serverTimestamp()` is added AFTER `sanitizeForFirestore` (Lesson 29 — the
- * sanitizer recurses through values and would mangle the sentinel).
- *
- * Blocks the auth callback ~50–200ms typical. On Firestore unreachable, the
- * caller's catch logs and continues so the user still signs in.
- */
-async function writeUserProfiles(fbUser: FirebaseUser): Promise<void> {
-  if (!db) return;
-  const normalized = denormalizeLastFirst(fbUser.displayName ?? "");
-  const email = (fbUser.email ?? "").toLowerCase().trim();
-  const photoURL = fbUser.photoURL ?? null;
-  const payload = sanitizeForFirestore({ displayName: normalized, email, photoURL });
-  await setDoc(
-    doc(db, "spertscheduler_profiles", fbUser.uid),
-    { ...payload, updatedAt: serverTimestamp() },
-    { merge: true }
-  );
-  await setDoc(
-    doc(db, "spertsuite_profiles", fbUser.uid),
-    { ...payload, updatedAt: serverTimestamp() },
-    { merge: true }
-  );
-}
-
-/**
- * Handle an `onAuthStateChanged(null)` event. Extracted from the callback so the
- * callback stays under the cognitive-complexity lint limit.
- *
- * v0.47.2: classify which case produced this null user event and decide whether
- * to surface the v0.42.6 M4 local-cache wipe to the user. Four cases reach here
- * (three sign-out paths + initial page load):
- *   - expectedSignOut === true → Path 1 (deliberate sign-out). The
- *     SignOutConfirmModal already explained the wipe; double-messaging would be
- *     noise. No toast.
- *   - expectedSignOut === false && wasSignedIn === true → Path 2 (ToS version
- *     mismatch — forced sign-out, second callback; firebaseSignOut in the
- *     if-branch triggers a second onAuthStateChanged(null) where this runs) or
- *     Path 3 (externally-revoked credentials — token expiry / server-side
- *     revocation). The user did not anticipate this. Persistent info toast:
- *     duration: 0 means no auto-dismiss (the default 3 s is too short for a 150+
- *     char message explaining a wiped cache). The user dismisses explicitly.
- *     WI-118: Path 2 has a message of its own — the terms acceptance on record
- *     is out of date — rather than one about a wiped cache.
- *   - wasSignedIn === false → Path 4: initial page load with no auth session;
- *     nothing was cached and nothing to explain. No toast, and (v0.47.3) no
- *     cleanup — see guard below.
- */
-async function handleNullAuthState(): Promise<void> {
-  if (wasSignedIn && !expectedSignOut) {
-    toast.info(termsSignOut ? TERMS_SIGN_OUT_MESSAGE : sessionEndedMessage(), 0);
-  }
-  const hadSession = wasSignedIn; // capture before reset — gates cleanup below
-  expectedSignOut = false;
-  wasSignedIn = false;
-  termsSignOut = false;
-  // Path 3 cleanup. Path 1 calls runSignOutCleanup() before firebaseSignOut
-  // (one callback — idempotent here). Path 2 calls runSignOutCleanup() before
-  // firebaseSignOut in the if-branch, then firebaseSignOut triggers this second
-  // callback (also idempotent — the active namespace has not changed, so
-  // nothing more is cleared). The registry handles its own errors and never
-  // re-throws.
-  //
-  // Guard (v0.47.3): skip when no signed-in session was seen this page load
-  // (Path 4: wasSignedIn === false at callback time). activeNamespace is still
-  // "local" here — StorageProvider's namespace useEffect guards on authLoading
-  // and has not yet fired — so an unguarded cleanup wiped every
-  // spert:project:local:* key and all user preferences loaded moments earlier
-  // (since WI-118 the cleanup itself never wipes "local"; the guard stays).
-  // The else-branch cleanup was added in v0.47.0 (audit finding E1-3) for
-  // externally-revoked sessions but was never gated for the initial-load null,
-  // making this the root cause of local-mode data loss in v0.47.0–v0.47.2.
-  // Gating on hadSession does NOT regress E1-3: in-session revocation (Path 3)
-  // still has wasSignedIn === true and still cleans up; the only skipped case is
-  // "never signed in this load," where there is no signed-in residue to clear
-  // and any UID-namespaced cache is structurally inaccessible to other users per
-  // the v0.42.6 namespacing. Structural follow-up tracked in MEMORY.md
-  // (feedback_auth_state_signal_separation.md).
-  if (hadSession) {
-    await runSignOutCleanup();
-  }
-}
-
-/**
- * A popup sign-in failed: stay silent, say the popup was blocked, or pass the error on.
- * v0.86.8: a blocked popup no longer falls back to `signInWithRedirect`, which never
- * completed (see `classifyPopupError`). It throws `SIGN_IN_POPUP_BLOCKED` and the page
- * stays where it is, so the caller can ask the person to allow pop-ups.
- */
-function handlePopupError(err: unknown): void {
-  const action = classifyPopupError(err);
-  if (action === "ignore") return;
-  if (action === "blocked") {
-    const blocked = new Error("The browser blocked the sign-in popup") as Error & { code: string };
-    blocked.code = SIGN_IN_POPUP_BLOCKED;
-    throw blocked;
-  }
-  throw err;
-}
-
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  // No loading state needed if Firebase not configured
-  const [loading, setLoading] = useState(isFirebaseAvailable);
-
-  useEffect(() => {
-    if (!auth) return;
-
-    // v0.86.8: no getRedirectResult() here. Nothing starts a redirect sign-in any more
-    // (see classifyPopupError), and the SDK still completes any redirect left pending
-    // during its own start-up (initializeCurrentUser → tryRedirectSignIn), handing the
-    // user to the listener below whether or not the app asks.
-    return onAuthStateChanged(auth, async (firebaseUser) => {
-      // setLoading(false) FIRST — guarantees the loading-stuck path can't recur
-      // even if any awaited operation below early-returns. Previously this lived
-      // at the bottom and the ToS-stale early-return path skipped it, leaving
-      // `loading: true` until the next onAuthStateChanged(null) fired.
-      setLoading(false);
-      if (firebaseUser) {
-        // v0.47.2: mark this session as "had an authenticated user" so a
-        // future onAuthStateChanged(null) can distinguish a sign-out
-        // transition (toast eligible) from an initial-page-load-with-no-user
-        // (no toast — nothing was cached, nothing to explain).
-        wasSignedIn = true;
-        // WI-118: a session opens without the terms flag (see its declaration).
-        termsSignOut = false;
-        // Profile dual-write BEFORE the ToS check so the user is discoverable
-        // by the bulk-invitation system even if they decline ToS this session
-        // (orphan profile is the suite-wide accepted trade-off — see PR body).
-        try {
-          await writeUserProfiles(firebaseUser);
-        } catch (e) {
-          console.error("Profile write failed:", e);
-        }
-
-        // ToS gate — byte-for-byte identical to pre-onboarding logic:
-        const writePending =
-          localStorage.getItem(LS_TOS_WRITE_PENDING) === "true";
-
-        if (writePending) {
-          // Branch A: Pending write — user just accepted consent and signed in
-          await writeTosAcceptance(firebaseUser);
-        } else {
-          // Branch B: Returning user — verify ToS version
-          const proceed = await checkReturningUserTos(firebaseUser);
-          if (!proceed) {
-            // Version mismatch — sign out; next onAuthStateChanged(null)
-            // will handle setUser(null). Route through the same cleanup
-            // registry as user-initiated sign-out, before Firebase credentials
-            // are revoked. WI-118: it clears a signed-in user's data only while
-            // that data is on show — this user's is not yet — and never this
-            // browser's signed-out storage (owner ruling, 2026-10-10).
-            localStorage.removeItem(LS_TOS_ACCEPTED_VERSION);
-            localStorage.removeItem(LS_TOS_WRITE_PENDING);
-            termsSignOut = true;
-            await runSignOutCleanup();
-            await firebaseSignOut(auth!);
-            return;
-          }
-        }
-
-        // Fire and forget, BEFORE setUser below: the answer reaches useInvitationLanding as a window event, possibly
-        // while it is still `pre_auth` (WI-3). Since v0.91.1 it no longer skips an unverified email: every
-        // microsoft.com sign-in is unverified, and the server decides (claim-pending-invitations.ts).
-        claimPendingInvitationsAndNotify(firebaseUser);
-      } else {
-        await handleNullAuthState();
-      }
-      // Single setUser call site — null on sign-out, AuthUser on sign-in.
-      setUser(firebaseUser ? toAuthUser(firebaseUser) : null);
-    });
-  }, []);
-
-  const signInWithGoogle = useCallback(async () => {
-    if (!auth) return;
-    const provider = new GoogleAuthProvider();
-    try {
-      await signInWithPopup(auth, provider);
-    } catch (err) {
-      handlePopupError(err);
-    }
-  }, []);
-
-  const signInWithMicrosoft = useCallback(async () => {
-    if (!auth) return;
-    const provider = new OAuthProvider("microsoft.com");
-    provider.setCustomParameters({ prompt: "select_account" });
-    try {
-      await signInWithPopup(auth, provider);
-    } catch (err) {
-      handlePopupError(err);
-    }
-  }, []);
-
-  const signOut = useCallback(async () => {
-    if (!auth) return;
-    // v0.47.2: mark Path 1. The user clicked Sign Out and confirmed via the
-    // SignOutConfirmModal — they already saw the local-cache wipe explanation,
-    // so the upcoming onAuthStateChanged(null) callback must suppress the
-    // recovery toast. Set BEFORE the awaits so any concurrent null callback
-    // (theoretically possible if Firebase races us, though gated by
-    // StorageLoginModal's signingOut state) reads the correct value.
-    expectedSignOut = true;
-    localStorage.removeItem(LS_TOS_ACCEPTED_VERSION);
-    localStorage.removeItem(LS_TOS_WRITE_PENDING);
-    // Run the registered cleanup (cancel pending saves, clear in-memory
-    // state, wipe per-user localStorage keys) BEFORE firebaseSignOut so
-    // cancelPendingSaves fires while credentials are still valid and the
-    // onAuthStateChanged(null) callback sees a clean environment.
-    await runSignOutCleanup();
-    await firebaseSignOut(auth);
-  }, []);
-
-  const value = useMemo<AuthContextValue>(
-    () => ({
-      user,
-      loading,
-      firebaseAvailable: isFirebaseAvailable,
-      signInWithGoogle,
-      signInWithMicrosoft,
-      signOut,
-    }),
-    [user, loading, signInWithGoogle, signInWithMicrosoft, signOut]
-  );
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-// eslint-disable-next-line react-refresh/only-export-components -- useAuth is tightly coupled to AuthProvider
+// eslint-disable-next-line react-refresh/only-export-components -- useAuth is the shim's whole point
 export function useAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
-  return ctx;
+  const user = useSessionStore((s) => s.user);
+  const restoring = useSessionStore((s) => s.status === "restoring");
+  return useMemo(
+    () => ({
+      user, loading: restoring, firebaseAvailable: isFirebaseAvailable, signInWithGoogle, signInWithMicrosoft, signOut,
+    }),
+    [user, restoring],
+  );
 }

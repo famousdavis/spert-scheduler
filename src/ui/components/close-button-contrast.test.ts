@@ -36,10 +36,11 @@ const MEASURED: Record<string, string> = {
 
 const FLOOR = 3;
 const LABEL = 'aria-label="Close"';
+// v0.93.0 (ACCT26 WP4c): the Storage & Sign In window is retired; the account's dialogs (WP5) name their × through the
+// module's `CLOSE` constant, so this census of the literal label holds the two windows that remain.
 const THE_THREE = [
   join("src", "ui", "components", "ShareProjectModal.tsx"),
   join("src", "ui", "components", "ConnectAI", "ConnectAiPanel.tsx"),
-  join("src", "ui", "components", "StorageLoginModal.tsx"),
 ];
 
 /** WCAG 2.x relative luminance of #rrggbb. */
@@ -142,7 +143,7 @@ const STATES = [
 ];
 
 describe("the × close buttons meet 3 : 1 on their window (WI-116)", () => {
-  it("the buttons labelled Close in a window are exactly the three checked below", () => {
+  it("the buttons labelled Close in a window are exactly the ones checked below", () => {
     // Vacuity control, and the census: a reader that finds nothing would pass every row below, and a × added to
     // another window must join THE_THREE to be checked. Read inside the test, never at load, so a broken source
     // fails rows here instead of changing how many tests run.

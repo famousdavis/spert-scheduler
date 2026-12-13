@@ -14,7 +14,6 @@ import {
   LocalStorageRepository,
   _resetLegacyMigrationForTests,
   migrateLegacyKeysToLocal,
-  setStorageNamespace,
 } from "./local-storage-repository";
 import type { Project } from "@domain/models/types";
 import { SCHEMA_VERSION } from "@domain/models/types";
@@ -71,14 +70,12 @@ let tabB: LocalStorageRepository;
 
 beforeEach(() => {
   localStorage.clear();
-  setStorageNamespace("local");
   tabA = new LocalStorageRepository();
   tabB = new LocalStorageRepository();
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
-  setStorageNamespace("local");
 });
 
 describe("WI-130 — a drag in one tab keeps the projects that tab does not show", () => {
@@ -284,8 +281,8 @@ describe("WI-130 — a load lists every project stored in this browser's signed-
     expect(user.list()).toEqual(["q1"]);
     expect(localStorage.getItem(indexKeyOf("uid-A"))).toBe(before);
 
-    setStorageNamespace("uid-A");
-    expect(new LocalStorageRepository().list()).toEqual(["q1"]);
+    // v0.93.0: the default repository is fixed at "local" and never lists a uid's projects.
+    expect(new LocalStorageRepository().list()).toEqual([]);
   });
 
   it("V1 a stored value the list leaves out that does not parse stays hidden, as before WI-130; one the list names still loads as damaged", () => {
@@ -365,40 +362,6 @@ describe("WI-130 — a load lists every project stored in this browser's signed-
     vi.restoreAllMocks();
     expect(tabB.list()).toEqual(["p1"]);
   });
-
-  it("C1 clearing this browser's signed-out storage (Discard local copy) removes the projects its index left out as well", () => {
-    tabA.save(project("p1", "Alpha"));
-    storeRaw("local", "p2", JSON.stringify(project("p2", "Bravo")));
-    const user = new LocalStorageRepository("uid-A");
-    user.save(project("q1", "Quebec"));
-    // As at Discard: the signed-in user's namespace is the active one; the call names "local".
-    setStorageNamespace("uid-A");
-
-    new LocalStorageRepository("local").clearAll();
-
-    expect(localStorage.getItem(keyOf("local", "p1"))).toBeNull();
-    expect(localStorage.getItem(keyOf("local", "p2"))).toBeNull();
-    expect(localStorage.getItem(indexKeyOf("local"))).toBeNull();
-    expect(localStorage.getItem(keyOf("uid-A", "q1"))).not.toBeNull();
-    expect(new LocalStorageRepository("local").list()).toEqual([]);
-  });
-
-  it("C2 SD-3: clearing a signed-in user's storage (sign-out cleanup / Discard) now removes a key its list does not name too — an orphaned cloud-mirror copy must not outlive the wipe; other namespaces stay untouched", () => {
-    const user = new LocalStorageRepository("uid-A");
-    user.save({ ...project("q1", "Quebec"), owner: "uid-A" });
-    // q2: a stale cloud-mirror copy the index never named (deleted elsewhere / no longer shared).
-    storeRaw("uid-A", "q2", JSON.stringify({ ...project("q2", "Romeo"), owner: "uid-B" }));
-    tabA.save(project("p1", "Alpha"));
-    setStorageNamespace("uid-A");
-
-    new LocalStorageRepository().clearAll();
-
-    expect(localStorage.getItem(keyOf("uid-A", "q1"))).toBeNull();
-    expect(localStorage.getItem(indexKeyOf("uid-A"))).toBeNull();
-    // SD-3: was `.not.toBeNull()` (the orphan lingered) before clearAll swept by prefix.
-    expect(localStorage.getItem(keyOf("uid-A", "q2"))).toBeNull();
-    // Another namespace's data is still untouched.
-    expect(localStorage.getItem(keyOf("local", "p1"))).not.toBeNull();
-    expect(storedIndex("local")).toEqual(["p1"]);
-  });
+  // C1 and C2 tested `clearAll` (Discard's and the sign-out cleanup's), retired in v0.93.0 with its uid-namespace use
+  // (D92-5): nothing in this release clears a namespace.
 });

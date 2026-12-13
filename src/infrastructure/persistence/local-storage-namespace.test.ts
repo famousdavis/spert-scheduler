@@ -7,8 +7,6 @@ import type { Project } from "@domain/models/types";
 import { SCHEMA_VERSION } from "@domain/models/types";
 import {
   LocalStorageRepository,
-  setStorageNamespace,
-  getStorageNamespaceForTests,
   migrateLegacyKeysToLocal,
   _resetLegacyMigrationForTests,
 } from "./local-storage-repository";
@@ -58,98 +56,48 @@ function makeProject(overrides: Partial<Project> = {}): Project {
   };
 }
 
-describe("local-storage-repository UID namespacing (v0.42.6 M4)", () => {
+describe("local-storage-repository namespaces (v0.42.6 M4; v0.93.0 fixed at 'local')", () => {
   beforeEach(() => {
     localStorage.clear();
-    setStorageNamespace("local");
   });
 
-  describe("namespace switching", () => {
-    it("default namespace is 'local'", () => {
-      expect(getStorageNamespaceForTests()).toBe("local");
-    });
-
-    it("setStorageNamespace flips the active namespace", () => {
-      setStorageNamespace("uid-A");
-      expect(getStorageNamespaceForTests()).toBe("uid-A");
-      setStorageNamespace("local");
-      expect(getStorageNamespaceForTests()).toBe("local");
-    });
-
-    it("save and load round-trip under the active namespace", () => {
-      setStorageNamespace("uid-A");
+  // v0.93.0 (ACCT26; design 1c §3.2): `setStorageNamespace` is retired. The repository is fixed at this browser's
+  // signed-out namespace; signed in, the store writes through an inert repository instead, so nothing is written under
+  // a uid again. These replace v0.42.6's namespace-switching and `clearAll` cases, whose subject is retired.
+  // Falsifiers (WP4a report): the default namespace a uid → the first two go red; `storedIds` scans every namespace →
+  // the last goes red.
+  describe("fixed at 'local'", () => {
+    it("save and load round-trip under 'local' only", () => {
       const repo = new LocalStorageRepository();
-      repo.save(makeProject({ id: "p1", name: "A's project" }));
+      repo.save(makeProject({ id: "p1", name: "local project" }));
 
-      expect(localStorage.getItem("spert:project:uid-A:p1")).not.toBeNull();
-      expect(localStorage.getItem("spert:project-index:uid-A")).not.toBeNull();
-      expect(localStorage.getItem("spert:project:local:p1")).toBeNull();
-
-      const loaded = repo.load("p1");
-      expect(loaded?.name).toBe("A's project");
+      expect(localStorage.getItem("spert:project:local:p1")).not.toBeNull();
+      expect(localStorage.getItem("spert:project-index:local")).not.toBeNull();
+      expect(Object.keys(localStorage).filter((k) => k.startsWith("spert:project:") && !k.startsWith("spert:project:local:"))).toEqual([]);
+      expect(repo.load("p1")?.name).toBe("local project");
     });
 
-    it("cross-namespace isolation: switching namespace hides the prior user's data", () => {
-      setStorageNamespace("uid-A");
-      const repoA = new LocalStorageRepository();
-      repoA.save(makeProject({ id: "p1", name: "A's secret" }));
-
-      setStorageNamespace("uid-B");
-      const repoB = new LocalStorageRepository();
-      // B's view of "p1" must miss — the key is under uid-A, not uid-B.
-      expect(repoB.load("p1")).toBeNull();
-      expect(repoB.list()).toEqual([]);
-
-      // Switching back to A still sees A's data — the structural prefix is
-      // the only authority over visibility.
-      setStorageNamespace("uid-A");
-      expect(repoA.load("p1")?.name).toBe("A's secret");
+    it("an earlier release's uid keys are never read by the default repository", () => {
+      new LocalStorageRepository("uid-A").save(makeProject({ id: "p1", name: "A's secret" }));
+      const repo = new LocalStorageRepository();
+      expect(repo.load("p1")).toBeNull();
+      expect(repo.list()).toEqual([]);
+      // Still where the earlier release wrote it: nothing here removes it (D92-5).
+      expect(new LocalStorageRepository("uid-A").load("p1")?.name).toBe("A's secret");
     });
 
-    it("clearAll wipes only the current namespace, not other users' data", () => {
-      setStorageNamespace("uid-A");
-      new LocalStorageRepository().save(makeProject({ id: "pA", name: "A" }));
-
-      setStorageNamespace("uid-B");
-      new LocalStorageRepository().save(makeProject({ id: "pB", name: "B", owner: "uid-B" }));
-
-      // B clears their own namespace
-      new LocalStorageRepository().clearAll();
-      expect(localStorage.getItem("spert:project:uid-B:pB")).toBeNull();
-      expect(localStorage.getItem("spert:project-index:uid-B")).toBeNull();
-
-      // A's data is untouched
-      expect(localStorage.getItem("spert:project:uid-A:pA")).not.toBeNull();
-      expect(localStorage.getItem("spert:project-index:uid-A")).not.toBeNull();
-    });
-  });
-
-  describe("constructor override (fixedNamespace)", () => {
-    it("explicit 'local' override reads local even when active namespace is a UID", () => {
-      // local-mode user creates data
-      setStorageNamespace("local");
-      new LocalStorageRepository().save(makeProject({ id: "p1", name: "local data" }));
-
-      // active namespace flips to a UID (sign-in transition)
-      setStorageNamespace("uid-A");
-      const localRepo = new LocalStorageRepository("local");
-      expect(localRepo.load("p1")?.name).toBe("local data");
-
-      // Default repo (no override) sees nothing — it follows active namespace
-      expect(new LocalStorageRepository().load("p1")).toBeNull();
+    it("the uid-namespace removers and the cloud mirror are retired (D92-5)", () => {
+      const repo = new LocalStorageRepository() as unknown as Record<string, unknown>;
+      expect(repo.clearAll).toBeUndefined();
+      expect(repo.replaceIndex).toBeUndefined();
+      expect(repo.saveCloudMirror).toBeUndefined();
     });
 
-    it("explicit 'local' clearAll clears local even when active namespace is UID", () => {
-      setStorageNamespace("local");
-      new LocalStorageRepository().save(makeProject({ id: "p1", name: "local" }));
-
-      setStorageNamespace("uid-A");
-      new LocalStorageRepository().save(makeProject({ id: "p2", name: "cloud" }));
-
-      // explicit local clear should wipe local but leave cloud alone
-      new LocalStorageRepository("local").clearAll();
-      expect(localStorage.getItem("spert:project:local:p1")).toBeNull();
-      expect(localStorage.getItem("spert:project:uid-A:p2")).not.toBeNull();
+    it("storedIds names every id stored under 'local', listed or not, and no other namespace's (D92-1)", () => {
+      new LocalStorageRepository().save(makeProject({ id: "listed" }));
+      localStorage.setItem("spert:project:local:hidden", "not json");
+      new LocalStorageRepository("uid-A").save(makeProject({ id: "theirs" }));
+      expect([...new LocalStorageRepository().storedIds()].sort()).toEqual(["hidden", "listed"]);
     });
   });
 
@@ -182,7 +130,6 @@ describe("local-storage-repository UID namespacing (v0.42.6 M4)", () => {
 
       migrateLegacyKeysToLocal();
 
-      setStorageNamespace("local");
       const repo = new LocalStorageRepository();
       const loaded = repo.load("legacy-1");
       expect(loaded?.name).toBe("preserved");

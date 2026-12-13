@@ -158,15 +158,23 @@ describe("AboutPage (FRAME26 pass 3)", () => {
     expect([a.getAttribute("href"), a.target, a.rel]).toEqual(["https://spertsuite.com/help/scheduler", "_blank", "noopener noreferrer"]);
   });
 
-  it("Your data and storage: §7's two paragraphs (Connect AI's variant), and no longer 'nothing leaves your device'", () => {
+  it("Your data and storage: the account contract's three paragraphs (v0.93.0), and no longer 'nothing leaves your device'", () => {
+    // REWRITTEN at v0.93.0 (ACCT26): this test pinned v0.90.0's two paragraphs ("Unless you sign in and choose cloud
+    // storage, …" / "If you sign in, … and choose cloud storage, …"). The account model retires the storage choice, so
+    // the section is now WP5's `AboutAccountText`: the suite's two shared paragraphs (the first with Connect AI's
+    // clause) and the third that an app holding work for an account shows. Pinned here as literal words, not by calling
+    // the module, so a change to the module's text fails this test. `.sf-about` says so with `data-sf-account="1"`.
     // Until v0.90.0: "nothing leaves your device" (Read Mode sends the open project through the relay) and "no
     // third-party data collection" (the Calendar page asks Nager.Date for holidays). Rev-ABOUT P1, P11.
     const { container, about } = renderAbout();
+    expect(about.getAttribute("data-sf-account")).toBe("1");
     expect(paras(section(about, "Your data and storage")).map(words)).toEqual([
-      `Unless you sign in and choose cloud storage, ${TITLE} keeps your projects in this browser, on this device, and sends them to no server except through Connect AI, while an assistant is connected. Clearing this site's data deletes them, so export a backup from time to time.`,
-      "If you sign in, with Google or with a Microsoft work or school account, and choose cloud storage, your projects are saved to your account in Google Firebase, over encrypted (HTTPS) connections. You can then open them on any device and share them with other people.",
+      `Until you sign in, ${TITLE} keeps your projects in this browser, on this device, and sends them to no server except through Connect AI, while an assistant is connected. Clearing this site's data deletes them, so export a backup from time to time.`,
+      `When you sign in, with Google or with a Microsoft work or school account, ${TITLE} shows and saves the projects in your account in Google Firebase, over encrypted (HTTPS) connections, and you can open them on any device and share them with other people. The projects already in this browser stay here until you move them into your account, and signing out shows them. Your account's projects need a connection. Export a backup before you lose access to a work or school account.`,
+      "Projects you saved in this browser while signed in are kept for your account, and appear only when you sign in.",
     ]);
     const text = container.textContent ?? "";
+    expect(text).not.toMatch(/choose cloud storage/i);
     expect(text).not.toMatch(/nothing leaves your device/i);
     expect(text).not.toMatch(/third-party data collection/i);
   });
@@ -209,20 +217,33 @@ describe("AboutPage (FRAME26 pass 3)", () => {
     expect(text).not.toContain("Section 7(b)");
   });
 
-  it("every ® and ™ on the page is the frame's mark, the glyph alone in a .sf-mark (™ with --tm)", () => {
+  it("every ® and ™ on the page is the frame's mark, the glyph alone in a .sf-mark (™ with --tm; the account text's inline)", () => {
+    // ADJUSTED at v0.93.0 (ACCT26): "Your data and storage" is now the account module's `AboutAccountText`, whose
+    // renderer (`Segments`) draws every mark as the frame's INLINE mark, `.sf-mark.sf-mark--inline` (stylesheet v5,
+    // D17). Its two ® (the first two paragraphs each name the app) replace the ONE the retired paragraphs drew as
+    // `.sf-mark`, so the page holds 14 ® and 2 ™, up from 13; the two inside that section must be inline, every other
+    // one stays the bare `.sf-mark`.
     const { about } = renderAbout();
+    const data = section(about, "Your data and storage");
     const walker = document.createTreeWalker(about, NodeFilter.SHOW_TEXT);
     const found: string[] = [];
+    let inline = 0;
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const t = n.textContent ?? "";
       if (!/[®™]/.test(t)) continue;
       const span = n.parentElement!;
       expect(t).toMatch(/^[®™]$/);
       expect(span.childNodes).toHaveLength(1);
-      expect(span.getAttribute("class")).toBe(t === "™" ? "sf-mark sf-mark--tm" : "sf-mark");
+      if (data.contains(span)) {
+        expect(span.getAttribute("class")).toBe("sf-mark sf-mark--inline");
+        inline += 1;
+      } else {
+        expect(span.getAttribute("class")).toBe(t === "™" ? "sf-mark sf-mark--tm" : "sf-mark");
+      }
       found.push(t);
     }
-    expect(found.join("")).toBe("®".repeat(13) + "™™");
+    expect(found.join("")).toBe("®".repeat(14) + "™™");
+    expect(inline).toBe(2);
   });
 
   it("no utility or dark: class inside the page: stylesheet v4 draws all of it", () => {

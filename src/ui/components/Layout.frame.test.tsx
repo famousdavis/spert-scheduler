@@ -25,7 +25,6 @@ vi.mock("@ui/providers/AuthProvider", () => ({ useAuth: () => ({ user: null, loa
 vi.mock("@ui/providers/StorageProvider", () => ({
   useStorage: () => ({ mode: "local", storageReady: true, switchMode: vi.fn(), persistedMode: "local" }),
 }));
-vi.mock("./StorageLoginModal", () => ({ StorageLoginModal: () => null }));
 vi.mock("@ui/components/CalendarEditor", () => ({ CalendarEditor: () => null }));
 vi.mock("@infrastructure/nager/nager-client", () => ({
   fetchAvailableCountries: vi.fn(() => Promise.resolve([])),

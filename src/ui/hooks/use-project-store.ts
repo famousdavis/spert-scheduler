@@ -75,9 +75,18 @@ import {
   type LoadError,
   stripSimulationSamples,
 } from "@infrastructure/persistence/local-storage-repository";
+import { SignedInRepository, type StoreRepository } from "@infrastructure/persistence/signed-in-repository";
 import {
-  loadPreferences,
-} from "@infrastructure/persistence/preferences-repository";
+  getStoreWriteTarget,
+  setStoreWriteTarget,
+  writesAreInert,
+  type StoreWriteTarget,
+} from "@infrastructure/persistence/write-target";
+import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
+import { projectOrderSink } from "@ui/account/sinks";
+import { STORAGE_FULL_WITH_HOLDS } from "@ui/account/words";
+import { setHeldStorageFullWords } from "@infrastructure/persistence/local-storage-repository";
+import { runBootPhase } from "@ui/account/core/boot";
 import { cloudSyncBus } from "@infrastructure/persistence/sync-bus";
 import { removeLastScenarioId } from "@infrastructure/persistence/scenario-memory";
 import {
@@ -107,7 +116,49 @@ export interface ImportApplyParams {
   skipConflictDetection?: boolean;
 }
 
-const repo = new LocalStorageRepository();
+/**
+ * The store's write target (v0.93.0, ACCT26; design 1c §3.2, "Every call"). Signed out, this browser's signed-out
+ * storage, fixed at `local`; signed in, an inert repository whose writes do nothing and whose reads return nothing.
+ * The account layer sets it (`setStoreWriteTarget`); every call below asks for it at the moment it runs, so a write
+ * that lands after a sign-in, or between a sign-out's auth event and its reset, goes where the target says then.
+ */
+const LOCAL_REPO = new LocalStorageRepository("local");
+const SIGNED_IN_REPO = new SignedInRepository();
+
+function storeRepo(): StoreRepository {
+  return writesAreInert() ? SIGNED_IN_REPO : LOCAL_REPO;
+}
+
+export { setStoreWriteTarget, getStoreWriteTarget, type StoreWriteTarget };
+
+// APPROVED-WORDS #13: the storage-full line while projects are held for an account (the repository cannot import it).
+setHeldStorageFullWords(STORAGE_FULL_WITH_HOLDS);
+
+// v0.93.0 (ACCT26; 1d §3.1, BUILD-PLAN §1.2): the boot phase, once per page load, at the persistence layer's load —
+// beside the repository's legacy-key migration, which runs at ITS module load just above (the repository cannot import
+// the UI layer, so the call lives here). It never throws. Auth's first report is written by the session controller in
+// this same module instance of `boot.ts`.
+if (typeof localStorage !== "undefined") runBootPhase(localStorage);
+
+/**
+ * D92-1 (v0.93.0, ruling 12): the ids an import must treat as taken although the store may not show them — signed out,
+ * every id with a key under `spert:project:local:`, listed or not; signed in, none (conflicts are against the account
+ * list only).
+ */
+export function storedProjectIdsForImport(): Set<string> {
+  return storeRepo().storedIds();
+}
+
+/** The settings the store reads synchronously: the preferences store's, in memory (1d §3.6). */
+function currentPreferences() {
+  return usePreferencesStore.getState().preferences;
+}
+
+/** 1c §3.9: an account id joins `projectOrder` (signed out, the sink does nothing). */
+function appendToOrder(ids: readonly string[]): void {
+  if (!writesAreInert()) return;
+  for (const id of ids) projectOrderSink().append(id);
+}
 
 export type { LoadError };
 
@@ -157,7 +208,7 @@ function saveEach<T>(
   for (const item of items) {
     const project = projectOf(item);
     try {
-      repo.save(project);
+      storeRepo().save(project);
       onSaved();
     } catch (err) {
       errors.push({
@@ -786,7 +837,7 @@ function persist(
     let project = next.find((p) => p.id === projectId);
     if (project) {
       // Check if we should strip samples to save storage
-      const prefs = loadPreferences();
+      const prefs = currentPreferences();
       if (!prefs.storeFullSimulationData) {
         project = stripSimulationSamples(project);
       }
@@ -801,7 +852,7 @@ function persist(
       // warns it was not saved — gone on reload, not a brick. (Validating each
       // field at input is the fuller fix and a larger follow-up.)
       if (!persistableOrWarn(project)) return next;
-      repo.save(project);
+      storeRepo().save(project);
       // Defer the cloud emit until after the surrounding Zustand `set()`
       // updater returns and commits state. This is load-bearing: the bus
       // subscriber in `use-cloud-sync.ts` reads the project back via
@@ -816,7 +867,7 @@ function persist(
       //
       // `queueMicrotask` defers to after the current synchronous run, by
       // which time Zustand has committed; the imperceptible extra tick is
-      // immediately consumed by the existing debounce window. `repo.save`
+      // immediately consumed by the existing debounce window. `storeRepo().save`
       // above receives `project` by argument, so localStorage stays
       // correct regardless — this is why local-mode never showed the bug.
       queueMicrotask(() => cloudSyncBus.emitSave(projectId));
@@ -1026,12 +1077,14 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
   },
 
   loadProjects: () => {
-    const ids = repo.list();
+    // v0.93.0 (1c §3.2): signed in, the list comes from server reads only; nothing stored here is read.
+    if (writesAreInert()) return;
+    const ids = LOCAL_REPO.list();
     const projects: Project[] = [];
     const errors: LoadError[] = [];
 
     for (const id of ids) {
-      const result = repo.loadWithDiagnostics(id);
+      const result = LOCAL_REPO.loadWithDiagnostics(id);
       if (result.success) {
         projects.push(result.data);
       } else {
@@ -1052,7 +1105,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
   },
 
   addProject: (name, owner) => {
-    const prefs = loadPreferences();
+    const prefs = currentPreferences();
     const project = createProject(name, undefined, {
       trialCount: prefs.defaultTrialCount,
       defaultDistributionType: prefs.defaultDistributionType,
@@ -1066,9 +1119,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
       parkinsonsLawEnabled: prefs.defaultParkinsonsLawEnabled ?? true,
     });
     project.owner = owner; // null in local mode, current uid in cloud mode (Lesson 38)
-    repo.save(project);
+    storeRepo().save(project);
     set((state) => ({ projects: [...state.projects, project] }));
     cloudSyncBus.emitCreate(project.id);
+    appendToOrder([project.id]);
     return project;
   },
 
@@ -1079,9 +1133,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
     const newName = nextCloneName(source.name, existingNames);
     const clone = cloneProjectFn(source, newName);
     clone.owner = owner; // never copy source.owner — caller decides (Lesson 38)
-    repo.save(clone);
+    storeRepo().save(clone);
     set((state) => ({ projects: [...state.projects, clone] }));
     cloudSyncBus.emitCreate(clone.id);
+    appendToOrder([clone.id]);
     return clone;
   },
 
@@ -1092,18 +1147,20 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
     // WI-112: the first cloud load may have begun while the build ran.
     if (isRefused?.()) return null;
     project.owner = owner; // null in local mode, current uid in cloud mode (Lesson 38)
-    repo.save(project);
+    storeRepo().save(project);
     set((state) => ({ projects: [...state.projects, project] }));
     cloudSyncBus.emitCreate(project.id);
+    appendToOrder([project.id]);
     return project;
   },
 
   deleteProject: (id: string) => {
-    repo.remove(id);
+    storeRepo().remove(id);
     set((state) => ({
       projects: state.projects.filter((p) => p.id !== id),
     }));
     cloudSyncBus.emitDelete(id);
+    if (writesAreInert()) projectOrderSink().remove(id);
   },
 
   reorderProjects: (fromIndex: number, toIndex: number) => {
@@ -1113,7 +1170,11 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
       if (!moved) return state;
       projects.splice(toIndex, 0, moved);
       // WI-130: orders this tab's projects; each stored project it does not show keeps its place in the list.
-      repo.reorderIndex(projects.map((p) => p.id));
+      storeRepo().reorderIndex(projects.map((p) => p.id));
+      // 1c §3.9: signed in, the account's order is written whole, only while its settings are `ready`.
+      if (writesAreInert() && usePreferencesStore.getState().settingsState === "ready") {
+        projectOrderSink().writeWhole(projects.map((p) => p.id));
+      }
       return { projects };
     });
   },
@@ -1449,13 +1510,14 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
       // — the very race v0.46.4 closes. (mergeProject also defends against
       // this for echoes triggered by other mutations; suppressing the emit
       // here removes the most common trigger.)
+      // v0.93.0 (W-S1): signed in, results live in memory only — the inert target writes nothing.
       let toCache = projects.find((p) => p.id === projectId);
       if (toCache) {
-        const prefs = loadPreferences();
+        const prefs = currentPreferences();
         if (!prefs.storeFullSimulationData) {
           toCache = stripSimulationSamples(toCache);
         }
-        repo.save(toCache);
+        storeRepo().save(toCache);
       }
       return { projects };
     });
@@ -1689,6 +1751,8 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
         importedProjects,
         decisions,
         skipConflictDetection,
+        // D92-1: signed out, an id stored here but not shown is imported as a copy, never over its key.
+        storedIds: storedProjectIdsForImport(),
       });
 
       // Reset at updater entry — React StrictMode invokes the updater twice in dev.
@@ -1739,7 +1803,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
     // try/catch — SD-1's extraction replaces them with saveEach.)
     for (const { oldId, replacement } of toReplace) {
       recordStorageFailure(outcome.errors, replacement.name, () => {
-        repo.remove(oldId);
+        storeRepo().remove(oldId);
         removeLastScenarioId(oldId);
       });
     }
@@ -1764,6 +1828,8 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
       cloudSyncBus.emitSave(replacement.id);
     }
     for (const proj of toCopy) cloudSyncBus.emitCreate(proj.id);
+    // 1c §3.9: signed in, each project the import added (Add, Copy, the CSV import's new project) joins the order.
+    appendToOrder([...toAdd, ...toCopy].map((p) => p.id));
 
     return outcome;
   },
@@ -1805,22 +1871,13 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
   setProjects: (projects: Project[]) => {
     activeUndoGroup = null;
     activeAiUndoFrame = null;
-    // Sync to localStorage. Intentionally uses the Firestore-delivered `projects`
-    // (simulationResults stripped), not the in-memory-merged version built below —
-    // localStorage mirrors Firestore state, not UI-ephemeral computation results.
+    // v0.93.0 (ACCT26; design 1c §3.2): the account's projects live in memory only. The browser mirror that wrote
+    // each cloud project under the person's uid (`saveCloudMirror`, `replaceIndex`) is retired.
     // CI-4 (v0.79.x audit): never trust cloud-delivered simulation results. The
     // save-strip is a CLIENT invariant a collaborator writing Firestore directly
     // can violate, and a crafted percentiles map crashes render — so strip here,
-    // at the cloud->store boundary, before results reach localStorage or memory.
+    // at the cloud->store boundary, before results reach memory.
     const incoming = projects.map(dropCloudSimulationResults);
-    // CI-5 (v0.79.x audit): mirror each cloud project best-effort — one oversized or over-quota document
-    // must not throw out of this loop and abort the whole cloud load (that surfaced as "load failed" and
-    // left the Dashboard empty). The in-memory list below still holds every project regardless.
-    for (const project of incoming) {
-      repo.saveCloudMirror(project);
-    }
-    // WI-130: the cloud's list REPLACES this copy's — a project it no longer names leaves it. A drag only orders.
-    repo.replaceIndex(incoming.map((p) => p.id));
     set((state) => {
       // Preserve in-memory simulationResults for projects already in the store (v0.47.0 SC1-1).
       // Firestore delivers projects with simulationResults stripped; a spert:models-changed
@@ -1847,9 +1904,8 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
     // CI-4 (v0.79.x audit): never trust cloud-delivered simulation results. The
     // save-strip is a CLIENT invariant a direct Firestore write can violate, and
     // a crafted percentiles map crashes render — so strip the incoming project
-    // here (in scope for both the merge and the repo.save below) rather than
-    // trusting it. Local in-memory values are then preserved by the merge to
-    // avoid wiping a freshly-computed run.
+    // here rather than trusting it. Local in-memory values are then preserved by
+    // the merge to avoid wiping a freshly-computed run.
     const incoming = dropCloudSimulationResults(project);
     set((state) => {
       const existing = state.projects.find((p) => p.id === incoming.id);
@@ -1861,11 +1917,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
         : [...state.projects, merged];
       return { projects };
     });
-    // Update the localStorage mirror with the stripped `incoming` (the sim-results
-    // preservation above is UI state, not persistence). CI-5 (v0.79.x audit):
-    // best-effort — a crafted oversized document from a hostile collaborator's
-    // direct Firestore write must not throw out of this subscription callback.
-    repo.saveCloudMirror(incoming);
+    // v0.93.0 (1c §3.2): no browser mirror — the project lives in memory only.
   },
 
   // v0.45.3 — strictly analogous to deleteProject minus the
@@ -1873,8 +1925,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
   // listener fails with permission-denied (membership revoked server-side).
   // We must NOT emit a cloud delete: the user has already lost write
   // access, and the emit would surface as a noisy PERMISSION_DENIED toast.
+  // v0.93.0 (1c §3.2): signed in, memory only (the inert target removes nothing). Leave's `projectOrder` removal is
+  // the Leave flow's own (`leave-shared-project.ts`); a revocation or eviction writes no order (1c §3.9).
   removeProjectLocally: (id: string) => {
-    repo.remove(id);
+    storeRepo().remove(id);
     set((state) => ({
       projects: state.projects.filter((p) => p.id !== id),
     }));
@@ -1892,12 +1946,13 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
     });
   },
 
+  // v0.93.0 (1c §3.2): signed in, there is no stored value to show (null) or remove (memory only).
   getCorruptedProjectRawData: (id: string) => {
-    return repo.getRawData(id);
+    return storeRepo().getRawData(id);
   },
 
   removeCorruptedProject: (id: string) => {
-    repo.removeById(id);
+    storeRepo().removeById(id);
     set((state) => ({
       loadErrors: state.loadErrors.filter((e) => e.projectId !== id),
       loadError: state.loadErrors.filter((e) => e.projectId !== id).length > 0,

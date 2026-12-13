@@ -12,6 +12,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useProjectStore } from "./use-project-store";
 import { createProject } from "@app/api/project-service";
 import { toast } from "./use-notification-store";
+import { LocalStorageRepository } from "@infrastructure/persistence/local-storage-repository";
 
 function storedName(id: string): string | undefined {
   const raw = localStorage.getItem(`spert:project:local:${id}`);
@@ -27,7 +28,10 @@ describe("CI-6 — validate before persisting", () => {
 
   it("refuses a save that would fail ProjectSchema on load, and warns", async () => {
     const p = createProject("Good Name");
-    useProjectStore.getState().setProjects([p]); // persisted, valid
+    // Persisted and valid. v0.93.0: `setProjects` (the account's answer) writes no key, so the project is stored and
+    // loaded as signed-out storage is.
+    new LocalStorageRepository("local").save(p);
+    useProjectStore.getState().loadProjects();
     expect(storedName(p.id)).toBe("Good Name");
 
     const spy = vi.spyOn(toast, "error");

@@ -22,8 +22,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_USER_PREFERENCES } from "@domain/models/types";
 import type { UserPreferences } from "@domain/models/types";
 
+// v0.93.0 (ACCT26 WP2): the CLOUD cases run the driver's settings API over the rules-faithful Firestore fake
+// (`src/ui/account/tests/fakes/firestore.ts`); `db` is the fake's instance, read live.
+const H = vi.hoisted(() => ({ db: null as unknown }));
+
 vi.mock("../firebase/firebase", () => ({
-  db: { __mock: true },
+  get db() {
+    return H.db;
+  },
   auth: null,
   isFirebaseAvailable: true,
   getSendInvitationEmail: vi.fn(() => null),
@@ -32,40 +38,22 @@ vi.mock("../firebase/firebase", () => ({
   getResendInvite: vi.fn(() => null),
 }));
 
-const setDocSpy = vi.fn().mockResolvedValue(undefined);
-vi.mock("firebase/firestore", () => ({
-  doc: vi.fn((_db: unknown, _col: string, id: string) => ({ id })),
-  setDoc: (...args: unknown[]) => setDocSpy(...args),
-  getDoc: vi.fn(),
-  deleteDoc: vi.fn(),
-  deleteField: vi.fn(() => "__delete__"),
-  getDocs: vi.fn(),
-  collection: vi.fn(),
-  query: vi.fn(),
-  where: vi.fn(),
-  onSnapshot: vi.fn(),
-  runTransaction: vi.fn(),
-  serverTimestamp: vi.fn(() => "__ts__"),
-  updateDoc: vi.fn(),
-}));
+vi.mock("firebase/firestore", async () => (await import("@ui/account/tests/fakes/firestore")).fakeFirestore.module);
 
-import { getDoc } from "firebase/firestore";
+import { fakeFirestore, isDeleteField, settingsPath } from "@ui/account/tests/fakes/firestore";
 import { FirestoreDriver } from "../firebase/firestore-driver";
 import {
+  activePreferencesNamespace,
   loadPreferences,
   savePreferences,
-  clearPreferences,
   clearRetainedPreferences,
   _resetRetainedPreferencesForTests,
 } from "./preferences-repository";
-import {
-  setStorageNamespace,
-  getActiveStorageNamespace,
-} from "./local-storage-repository";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 
 const UID = "uid-forward-compat";
-const STORAGE_KEY = `spert:user-preferences:${UID}`;
+// v0.93.0: this browser's settings live under `:local` only, signed in or out (1d §3.6).
+const STORAGE_KEY = "spert:user-preferences:local";
 
 /**
  * A value this copy's enum rejects, standing in for one only a NEWER release knows.
@@ -119,31 +107,43 @@ function readStored(): Record<string, unknown> {
 }
 
 function lastCloudWrite(): Record<string, unknown> {
-  const call = setDocSpy.mock.calls.at(-1);
-  return call?.[1] as Record<string, unknown>;
+  return fakeFirestore.writes.at(-1)?.data as Record<string, unknown>;
 }
 
-function cloudDoc(data: unknown) {
-  return { exists: () => true, data: () => data } as never;
+/** Puts the account's settings document on the fake server. */
+function cloudDoc(data: Record<string, unknown>): void {
+  fakeFirestore.seed(settingsPath(UID), data);
+}
+
+const cloudStored = (): Record<string, unknown> => fakeFirestore.stored(settingsPath(UID))!;
+
+/** The account-held values of CUSTOMISED: `theme` is per-device since v0.93.0 (ruling 49, E7). */
+function expectAccountCustomisedSurvived(prefs: Partial<UserPreferences>): void {
+  expectCustomisedSurvived({ ...prefs, theme: "dark" });
+  expect(Object.hasOwn(prefs, "theme"), "a per-device key is never an account value").toBe(false);
+}
+
+async function readCloud(driver: FirestoreDriver): Promise<Partial<UserPreferences>> {
+  const read = await driver.readSettings();
+  if (read.state !== "ready") throw new Error("the settings read was unreachable");
+  return read.values;
 }
 
 beforeEach(() => {
   localStorage.clear();
-  // Production arrangement: `StorageProvider` sets the storage namespace to the
-  // signed-in UID, and `useCloudSync` builds the driver with the SAME uid. The
-  // shared retained map is keyed by that one string — this test relies on it,
-  // and asserts it below.
-  setStorageNamespace(UID);
   _resetRetainedPreferencesForTests();
-  setDocSpy.mockClear();
-  vi.mocked(getDoc).mockReset();
+  fakeFirestore.reset();
+  fakeFirestore.ctl.uid = UID;
+  H.db = fakeFirestore.module.initializeFirestore({}, {});
   usePreferencesStore.getState().clearInMemory();
 });
 
-describe("WI-68 · the storage namespace and the driver uid are the same key", () => {
-  it("so one retained map serves both sides", () => {
-    expect(getActiveStorageNamespace()).toBe(UID);
-    expect(new FirestoreDriver(UID)).toBeDefined();
+describe("WI-68 · the retained map is this browser's only (v0.93.0)", () => {
+  // Until v0.92.3 the storage namespace was the signed-in uid and the driver shared its retained map. v0.93.0 keeps
+  // no retained map on the account side (its writes are merges of the changed keys only), so the local side's key is
+  // always "local".
+  it("the local side is keyed 'local'", () => {
+    expect(activePreferencesNamespace()).toBe("local");
   });
 });
 
@@ -227,79 +227,74 @@ describe("WI-68 · LOCAL — one unreadable value", () => {
   });
 });
 
-describe("WI-68 · CLOUD — one unreadable value", () => {
+/**
+ * v0.93.0 (ACCT26; design 1d §3.6, E7): the account's settings are read per field from the server and written as
+ * MERGES that name only what changed. So WI-68's property — one unreadable value costs only that field and is not
+ * destroyed by an unrelated save — now holds on the SERVER: the merge never names the unreadable key, so it stays as
+ * stored, and no retained map is needed on the account side. Until v0.92.3 these cases pinned a whole-document write
+ * that carried the retained value back; that write is retired.
+ */
+describe("WI-68 · CLOUD — one unreadable value (v0.93.0: merges)", () => {
+  // Falsifier: `readSettings` parses the whole document at once → every value lost, `{}`.
   it("keeps every other preference, where the whole-document parse returned {}", async () => {
-    vi.mocked(getDoc).mockResolvedValue(
-      cloudDoc(storedWith({ defaultDistributionType: UNKNOWN_VALUE }))
-    );
+    cloudDoc(storedWith({ defaultDistributionType: UNKNOWN_VALUE }));
     const driver = new FirestoreDriver(UID);
 
-    const prefs = await driver.loadPreferences();
+    const prefs = await readCloud(driver);
 
-    expect(Object.keys(prefs).length).toBeGreaterThan(20);
-    expectCustomisedSurvived(prefs);
-    // Unreadable, so it is absent from the partial and `useCloudSync` leaves
-    // the runtime value alone.
+    expect(Object.keys(prefs).length).toBeGreaterThan(18);
+    expectAccountCustomisedSurvived(prefs);
+    // Unreadable, so it is absent from the values and the app keeps its default in memory.
     expect(Object.hasOwn(prefs, "defaultDistributionType")).toBe(false);
   });
 
-  it("writes the unreadable value back unchanged on an unrelated save", async () => {
-    vi.mocked(getDoc).mockResolvedValue(
-      cloudDoc(storedWith({ defaultDistributionType: UNKNOWN_VALUE }))
-    );
+  // Falsifier "whole-document settings write": `setDoc(ref, data)` → the unreadable value is replaced or dropped.
+  it("an unrelated save leaves the unreadable value on the server untouched", async () => {
+    cloudDoc(storedWith({ defaultDistributionType: UNKNOWN_VALUE }));
     const driver = new FirestoreDriver(UID);
-    const prefs = await driver.loadPreferences();
 
-    await driver.savePreferences({
-      ...DEFAULT_USER_PREFERENCES,
-      ...prefs,
-      theme: "light",
-    } as UserPreferences);
+    await driver.mergeSettings({ defaultTrialCount: 40000 });
 
-    const written = lastCloudWrite();
-    expect(written.defaultDistributionType).toBe(UNKNOWN_VALUE);
-    expect(written.theme).toBe("light");
-    expect(written.defaultTrialCount).toBe(25000);
+    expect(Object.keys(lastCloudWrite())).toEqual(["defaultTrialCount"]);
+    expect(cloudStored().defaultDistributionType).toBe(UNKNOWN_VALUE);
+    expect(cloudStored().defaultTrialCount).toBe(40000);
+    expect(cloudStored().dateFormat).toBe("DD/MM/YYYY");
   });
 
-  it("a user change to THAT field replaces it, via the store", async () => {
-    vi.mocked(getDoc).mockResolvedValue(
-      cloudDoc(storedWith({ defaultDistributionType: UNKNOWN_VALUE }))
-    );
+  // Falsifier: `mergeSettings` skips keys the read could not parse → the user's choice is never sent.
+  it("a user change to THAT field replaces it", async () => {
+    cloudDoc(storedWith({ defaultDistributionType: UNKNOWN_VALUE }));
     const driver = new FirestoreDriver(UID);
-    const prefs = await driver.loadPreferences();
 
-    // This is what `useCloudSync` does: apply the cloud partial, then the user
-    // picks a distribution, then the subscription saves.
-    usePreferencesStore.getState().updatePreferences(prefs);
-    usePreferencesStore
-      .getState()
-      .updatePreferences({ defaultDistributionType: "uniform" });
-    await driver.savePreferences(usePreferencesStore.getState().preferences);
+    await driver.mergeSettings({ defaultDistributionType: "uniform" });
 
-    expect(lastCloudWrite().defaultDistributionType).toBe("uniform");
+    expect(cloudStored().defaultDistributionType).toBe("uniform");
   });
 
-  it("an unknown KEY is still dropped on save — RULED, and deliberate", async () => {
-    vi.mocked(getDoc).mockResolvedValue(
-      cloudDoc(storedWith({ [UNKNOWN_KEY]: "aggressive" }))
-    );
+  // Falsifier: `accountValuesFrom` copies unknown keys → `defaultRiskAppetite` is an account value.
+  it("an unknown KEY is never read and never sent; the rules then refuse every merge onto it (recorded residual)", async () => {
+    cloudDoc(storedWith({ [UNKNOWN_KEY]: "aggressive" }));
     const driver = new FirestoreDriver(UID);
-    const prefs = await driver.loadPreferences();
 
-    expectCustomisedSurvived(prefs);
-    await driver.savePreferences({
-      ...DEFAULT_USER_PREFERENCES,
-      ...prefs,
-    } as UserPreferences);
+    const prefs = await readCloud(driver);
+    expectAccountCustomisedSurvived(prefs);
+    expect(Object.hasOwn(prefs, UNKNOWN_KEY)).toBe(false);
 
-    expect(Object.hasOwn(lastCloudWrite(), UNKNOWN_KEY)).toBe(false);
+    // The deployed rule is `keys().hasOnly([...])` on the MERGED document, so a document holding a key off the
+    // allowlist refuses any merge. Until v0.92.3 the whole-document write dropped such a key; no v0.93.0 write does.
+    // No release has written one (every write passed the same rule), so this is reachable only if the allowlist
+    // ever shrinks. Named in WP2's report.
+    await expect(driver.mergeSettings({ defaultTrialCount: 1 })).rejects.toMatchObject({ code: "permission-denied" });
+    expect(cloudStored()[UNKNOWN_KEY]).toBe("aggressive");
   });
 
-  it("stays a WHOLE-DOCUMENT setDoc — two arguments, never { merge: true }", async () => {
+  // Falsifier: the deprecated `savePreferences` wrapper writes the whole document → `options` has no merge.
+  it("never a WHOLE-DOCUMENT setDoc: always { merge: true }, the deprecated wrapper included", async () => {
     const driver = new FirestoreDriver(UID);
+    await driver.mergeSettings({ dateFormat: "YYYY/MM/DD" });
     await driver.savePreferences({ ...DEFAULT_USER_PREFERENCES });
-    expect(setDocSpy.mock.calls.at(-1)).toHaveLength(2);
+    expect(fakeFirestore.writes.map((w) => w.options)).toEqual([{ merge: true }, { merge: true }]);
+    expect(Object.keys(lastCloudWrite())).not.toContain("theme");
   });
 });
 
@@ -330,41 +325,39 @@ describe("WI-68 · RESET clears the retained values too", () => {
     }
   });
 
-  it("CLOUD — the reset document carries no retained value either", async () => {
-    vi.mocked(getDoc).mockResolvedValue(
-      cloudDoc(storedWith({ defaultDistributionType: UNKNOWN_VALUE }))
-    );
+  // Falsifier: drop the `deleteField()` loop in `resetSettings` → the four optional keys survive the reset.
+  it("CLOUD — the reset writes the defaults and deletes the four optional keys; the unreadable value is replaced", async () => {
+    cloudDoc(storedWith({ defaultDistributionType: UNKNOWN_VALUE }));
     const driver = new FirestoreDriver(UID);
-    await driver.loadPreferences();
 
-    // ⚠️ THE CASE A PER-DRIVER MAP WOULD GET WRONG. The user's only non-default
-    // distribution is one this copy cannot read, so the RUNTIME value is
-    // already `triangular` — the default. Nothing observable changes on reset,
-    // so a driver inferring "the user changed this" from a state diff would
-    // write `betaPert` straight back into the reset document.
-    usePreferencesStore.getState().resetPreferences();
-    await driver.savePreferences(usePreferencesStore.getState().preferences);
+    await driver.resetSettings(DEFAULT_USER_PREFERENCES);
 
     const written = lastCloudWrite();
-    expect(written.defaultDistributionType).toBe(
-      DEFAULT_USER_PREFERENCES.defaultDistributionType
-    );
-    expect(written).toEqual(DEFAULT_USER_PREFERENCES);
+    for (const key of ["globalCalendar", "defaultHolidayCountry", "targetFinishGreenPct", "targetFinishAmberPct"]) {
+      expect(isDeleteField(written[key]), key).toBe(true);
+    }
+    const stored = cloudStored();
+    expect(stored.defaultDistributionType).toBe(DEFAULT_USER_PREFERENCES.defaultDistributionType);
+    expect(stored.defaultTrialCount).toBe(DEFAULT_USER_PREFERENCES.defaultTrialCount);
+    for (const key of ["defaultHolidayCountry", "targetFinishGreenPct"]) {
+      expect(Object.hasOwn(stored, key), key).toBe(false);
+    }
+    // A per-device key is never touched by the account's reset (E7): the stored value stays as it was.
+    expect(stored.theme).toBe("dark");
   });
 
-  it("sign-out cleanup clears them as well", () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(storedWith({ defaultDistributionType: UNKNOWN_VALUE }))
-    );
-    loadPreferences();
+  // v0.93.0 (1d §3.6): a sign-out's reset never writes `:local`, so it no longer clears this browser's retained values
+  // (`clearPreferences`, which removed a uid's settings, is retired). Falsifier: `clearInMemory` writes the defaults.
+  it("a sign-out's in-memory reset writes nothing, and the unreadable value stays retained", () => {
+    const stored = JSON.stringify(storedWith({ defaultDistributionType: UNKNOWN_VALUE }));
+    localStorage.setItem(STORAGE_KEY, stored);
+    usePreferencesStore.getState().loadPreferences();
 
-    clearPreferences();
-    savePreferences({ ...DEFAULT_USER_PREFERENCES });
+    usePreferencesStore.getState().clearInMemory();
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(stored);
 
-    expect(readStored().defaultDistributionType).toBe(
-      DEFAULT_USER_PREFERENCES.defaultDistributionType
-    );
+    savePreferences({ ...loadPreferences(), defaultTrialCount: 30000 }, ["defaultTrialCount"]);
+    expect(readStored().defaultDistributionType).toBe(UNKNOWN_VALUE);
   });
 });
 
@@ -406,26 +399,18 @@ describe("WI-68 · consequences of the per-field read", () => {
     expect(loaded.dateFormat).toBe("DD/MM/YYYY");
   });
 
-  it("retained values are namespaced — one user's cannot reach another's save", () => {
+  it("retained values are namespaced — clearing another namespace's leaves this browser's intact", () => {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify(storedWith({ defaultDistributionType: UNKNOWN_VALUE }))
     );
     loadPreferences();
 
-    setStorageNamespace("uid-other");
+    clearRetainedPreferences("uid-other");
     savePreferences({ ...DEFAULT_USER_PREFERENCES });
 
-    const other = JSON.parse(
-      localStorage.getItem("spert:user-preferences:uid-other")!
-    ) as Record<string, unknown>;
-    expect(other.defaultDistributionType).toBe(
-      DEFAULT_USER_PREFERENCES.defaultDistributionType
-    );
-
-    // And the first user's is still intact.
-    setStorageNamespace(UID);
-    clearRetainedPreferences("nobody");
     expect(readStored().defaultDistributionType).toBe(UNKNOWN_VALUE);
+    // Nothing is written under a uid (v0.93.0).
+    expect(localStorage.getItem("spert:user-preferences:uid-other")).toBeNull();
   });
 });

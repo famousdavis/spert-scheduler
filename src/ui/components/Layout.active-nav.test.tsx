@@ -32,7 +32,6 @@ vi.mock("@ui/providers/StorageProvider", () => ({
 }));
 // The header's right-hand cluster and the banners are not the subject here.
 vi.mock("./AuthButton", () => ({ AuthButton: () => null }));
-vi.mock("./StorageLoginModal", () => ({ StorageLoginModal: () => null }));
 vi.mock("./LocalStorageWarningBanner", () => ({ LocalStorageWarningBanner: () => null }));
 vi.mock("./FirstRunBanner", () => ({ FirstRunBanner: () => null }));
 vi.mock("./AiTeardownBanner", () => ({ AiTeardownBanner: () => null }));

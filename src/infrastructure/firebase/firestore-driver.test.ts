@@ -32,6 +32,9 @@ vi.mock("firebase/firestore", () => ({
   deleteDoc: vi.fn(),
   deleteField: vi.fn(() => "__delete__"),
   getDocs: vi.fn(),
+  // v0.93.0 (K7): loadAll reads the list from the server.
+  getDocsFromServer: vi.fn(),
+  getDocFromServer: vi.fn(),
   collection: vi.fn(),
   query: vi.fn(),
   where: vi.fn(),
@@ -43,7 +46,7 @@ vi.mock("firebase/firestore", () => ({
 
 import {
   getDoc,
-  getDocs,
+  getDocsFromServer,
   onSnapshot,
   runTransaction,
   updateDoc,
@@ -522,8 +525,10 @@ describe("FirestoreDriver.subscribeToProject", () => {
     );
     const driver = new FirestoreDriver("uid-owner");
     driver.subscribeToProject("p1", callback);
+    // v0.93.0 (ruling 42): a second argument, the confirmed row, carries the document's owner as `_owner`.
     expect(callback).toHaveBeenCalledWith(
-      expect.objectContaining({ owner: "uid-owner" })
+      expect.objectContaining({ owner: "uid-owner" }),
+      expect.objectContaining({ confirmed: true, project: expect.objectContaining({ _owner: "uid-owner" }) })
     );
   });
 
@@ -551,7 +556,8 @@ describe("FirestoreDriver.subscribeToProject", () => {
     const driver = new FirestoreDriver("uid-owner");
     driver.subscribeToProject("p1", callback);
     expect(callback).toHaveBeenCalledWith(
-      expect.objectContaining({ owner: null })
+      expect.objectContaining({ owner: null }),
+      expect.objectContaining({ confirmed: true })
     );
   });
 
@@ -696,7 +702,7 @@ describe("FirestoreDriver.loadAll – future-version classification (v0.50.1)", 
         }),
       },
     ];
-    vi.mocked(getDocs).mockResolvedValueOnce({ docs } as never);
+    vi.mocked(getDocsFromServer).mockResolvedValueOnce({ docs } as never);
 
     const driver = new FirestoreDriver("uid-owner");
     const { projects, errors } = await driver.loadAll();
@@ -757,7 +763,7 @@ describe("FirestoreDriver.loadAll – future-version classification (v0.50.1)", 
         }),
       },
     ];
-    vi.mocked(getDocs).mockResolvedValueOnce({ docs } as never);
+    vi.mocked(getDocsFromServer).mockResolvedValueOnce({ docs } as never);
 
     const driver = new FirestoreDriver("uid-owner");
     const { projects, errors } = await driver.loadAll();

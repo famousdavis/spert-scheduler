@@ -4,6 +4,13 @@
 
 import { useState, useEffect } from "react";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
+import { useSessionStore } from "@ui/account/session/session-store";
+import {
+  STORAGE_SECTION_DESCRIPTION_SIGNED_IN,
+  STORAGE_SECTION_DESCRIPTION_SIGNED_OUT,
+  STORAGE_SECTION_TITLE,
+  STORE_FULL_DATA_HELP,
+} from "@ui/account/words";
 
 function resolveUsageBarColor(pct: number): string {
   if (pct > 80) return "bg-red-500";
@@ -11,7 +18,13 @@ function resolveUsageBarColor(pct: number): string {
   return "bg-blue-500";
 }
 
+/**
+ * Settings' "Storage in this browser" (v0.93.0, ACCT26 #16): the usage bar and the "Store full simulation data" toggle.
+ * The toggle is a PER-DEVICE preference, so it is never greyed out while the account's settings load; the description
+ * follows the session (#16b), the title and the help do not (#16a, #16c).
+ */
 export function LocalStorageSection() {
+  const signedIn = useSessionStore((s) => s.status === "signedIn");
   const storeFullSimulationData = usePreferencesStore((s) => s.preferences.storeFullSimulationData);
   const updatePreferences = usePreferencesStore((s) => s.updatePreferences);
   const [storageInfo, setStorageInfo] = useState<{
@@ -52,10 +65,10 @@ export function LocalStorageSection() {
   return (
     <section className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6">
       <h2 className="text-lg font-semibold text-blue-600 dark:text-blue-400">
-        Storage
+        {STORAGE_SECTION_TITLE}
       </h2>
       <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        Manage how project data is stored locally.
+        {signedIn ? STORAGE_SECTION_DESCRIPTION_SIGNED_IN : STORAGE_SECTION_DESCRIPTION_SIGNED_OUT}
       </p>
 
       <div className="mt-4 space-y-4">
@@ -93,9 +106,7 @@ export function LocalStorageSection() {
               Store full simulation data
             </span>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-              When enabled, raw simulation samples are saved to localStorage.
-              This uses significantly more storage but preserves data between
-              sessions.
+              {STORE_FULL_DATA_HELP}
             </p>
           </div>
         </label>

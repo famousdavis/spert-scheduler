@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.93.0 — 2026-12-12
+
+### Changed
+
+- Signing in now shows the projects in your account, and signing out shows the projects saved in this browser. There is no separate storage choice.
+
+- The account chip opens one small Account dialog. The choice between local and cloud storage has left Settings.
+
+- Projects you saved in this browser while signed in with local storage are shown to you again when you sign in, and you can move them into your account.
+
+- Moving projects into your account creates new projects there, and only the ones you tick.
+
+- Project changes that haven't reached your account when you sign out can be kept in this browser and moved later.
+
+- If your account can't be reached, Scheduler says so and keeps trying.
+
+- Your project order now follows your account.
+
+- While you're signed in, simulation results last until you reload or sign out.
+
+- Simulation results saved in this browser for a signed-in account have been removed to free space; estimates are unchanged.
+
+- If a Scheduler tab has been open since before this release, reload it.
+
 ## 0.92.3 — 2026-12-11
 
 ### Fixed
