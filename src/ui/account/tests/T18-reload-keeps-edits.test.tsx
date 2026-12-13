@@ -55,8 +55,10 @@ import type { Project } from "@domain/models/types";
 import { useProjectStore } from "@ui/hooks/use-project-store";
 import { useNotificationStore } from "@ui/hooks/use-notification-store";
 import { reloadAccountList } from "../session/account-load";
+import { moveTicked } from "../session/account-phase";
+import { useAccountStateStore } from "../session/account-state";
 import { fakeFirestore, projectPath } from "./fakes/firestore";
-import { makeProject } from "./support";
+import { makeProject, put } from "./support";
 import { A } from "./session-support";
 import { freshPage, names, restoreAt, seedOwn, serverDoc } from "./frame-support";
 
@@ -144,6 +146,35 @@ describe("T18: a list load inside the save's debounce keeps the edit, on screen 
     const t0 = Date.now();
     editEstimate();
     await at(t0, 20, () => void reloadAccountList());
+    expect(mlOf(inStore())).toBe(ML1);
+    await afterSave();
+    act(() => useProjectStore.getState().renameProject(alpha.id, "Alpha renamed"));
+    await afterSave();
+    expect(mlOf(onServer())).toBe(ML1);
+    expect(onServer()?.name).toBe("Alpha renamed");
+  });
+
+  // The same through the move's own path: `moveTicked` (account-phase.ts) moves a browser item into the account, then
+  // makes the list load itself. The move ends inside the edit's debounce (asserted: the account still holds the
+  // pre-edit estimate when the moved project is listed), so its list load is the one that would have lost the edit.
+  // Falsifier: T18-F1 → red.
+  it("a real move (moveTicked) finishing inside the edit's debounce keeps the edit through the next edit", async () => {
+    cleanup();
+    freshPage();
+    seedOwn(alpha);
+    put(localStorage, "local", makeProject("From this browser", 1));
+    await restoreAt();
+    await waitFor(() => expect(names()).toEqual(["Alpha"]));
+    await waitFor(() => expect(useAccountStateStore.getState().candidates.length).toBe(1));
+    await act(async () => sleep(20));
+    const c = useAccountStateStore.getState().candidates[0]!;
+    editEstimate();
+    await act(async () => {
+      await moveTicked([c]);
+      await sleep(20);
+    });
+    await waitFor(() => expect(names()).toContain("From this browser"));
+    expect(mlOf(onServer())).toBe(ML0); // the move's list load answered inside the debounce
     expect(mlOf(inStore())).toBe(ML1);
     await afterSave();
     act(() => useProjectStore.getState().renameProject(alpha.id, "Alpha renamed"));
