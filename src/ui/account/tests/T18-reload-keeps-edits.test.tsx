@@ -20,11 +20,40 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, waitFor } from "@testing-library/react";
 
 vi.mock("firebase/auth", async () => (await import("./fakes/auth")).fakeAuth.module);
-vi.mock("firebase/firestore", async () => (await import("./fakes/firestore")).fakeFirestore.module);
+// The fake answers a listen on a document this instance has a pending write for. The real SDK does not when the server
+// does not hold it yet: the server's `get` rule is refused on a missing document, so the listener errors
+// `permission-denied` after its first (pending) raise. Measured in the hotfix's Step 0 (case 4b, real SDK, emulator,
+// deployed rules 642f434). This file alone adds that: a document listener errors so when the server lacks the document.
+vi.mock("firebase/firestore", async () => {
+  const { fakeFirestore } = await import("./fakes/firestore");
+  type Next = (s: unknown) => void;
+  type Fail = (e: unknown) => void;
+  const listen = fakeFirestore.module.onSnapshot as (t: { type: string; path: string }, n: Next, e?: Fail) => () => void;
+  return {
+    ...fakeFirestore.module,
+    onSnapshot: (target: { type: string; path: string }, next: Next, error?: Fail) => {
+      const unsub = listen(target, next, error);
+      let live = true;
+      const stop = (): void => {
+        live = false;
+        unsub();
+      };
+      if (target.type === "document") {
+        setTimeout(() => {
+          if (!live || fakeFirestore.stored(target.path) !== undefined) return;
+          stop();
+          error?.(Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" }));
+        }, 5);
+      }
+      return stop;
+    },
+  };
+});
 vi.mock("@infrastructure/firebase/firebase", async () => (await import("./fakes/firebase-module")).firebaseModule);
 
 import type { Project } from "@domain/models/types";
 import { useProjectStore } from "@ui/hooks/use-project-store";
+import { useNotificationStore } from "@ui/hooks/use-notification-store";
 import { reloadAccountList } from "../session/account-load";
 import { fakeFirestore, projectPath } from "./fakes/firestore";
 import { makeProject } from "./support";
@@ -32,6 +61,7 @@ import { A } from "./session-support";
 import { freshPage, names, restoreAt, seedOwn, serverDoc } from "./frame-support";
 
 const V = "uid-v";
+const ACCESS_LOST = "A project was removed because you no longer have access.";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const alpha = makeProject("Alpha", 1);
@@ -187,12 +217,13 @@ describe("T18: what a list load still takes from the account", () => {
 });
 
 describe("T18: a project whose create is in flight when a list load answers", () => {
-  // With the real SDK (Step 0 case 4b) the load's listener on a document the server does not hold yet is refused
-  // `permission-denied`, and the listener's handler evicts the new project with "A project was removed because you no
-  // longer have access." The fake answers a listen on a locally pending document instead, so this pins the cause: no
-  // listener for it until its create answers.
-  // Falsifier T18-F3: use-cloud-sync.ts `showList` · attach a listener to every listed project → red.
-  it("stays listed, with no listener until its create answers", async () => {
+  // Step 0 case 4b: the load attached a listener to the new project before its create landed; the server refused it,
+  // and the listener's handler evicted the project with "A project was removed because you no longer have access."
+  // The create is held in flight here (the fake's `hang`), so the server never holds the document.
+  // Falsifier T18-F3: use-cloud-sync.ts `showList` · attach a listener to every listed project → red (the project is
+  // evicted and the false toast shows).
+  it("stays listed, no false loss-of-access toast, and no listener until its create answers", async () => {
+    useNotificationStore.setState({ notifications: [] });
     fakeFirestore.ctl.hang = (w) => w.kind === "set" && w.path.startsWith(projectPath("")) && w.path !== projectPath(alpha.id);
     let id = "";
     act(() => {
@@ -200,12 +231,14 @@ describe("T18: a project whose create is in flight when a list load answers", ()
     });
     await act(async () => {
       claimAnswers();
-      await sleep(30);
+      await sleep(60);
     });
     await waitFor(() => expect(names()).toContain("Invited"));
     expect(names()).toContain("Brand new");
+    expect(useNotificationStore.getState().notifications.map((n) => n.message)).not.toContain(ACCESS_LOST);
     const live = fakeFirestore.instances.find((i) => !i.ended)!;
-    expect([...live.listeners].some((l) => (l as unknown as { path: string }).path === projectPath(id))).toBe(false);
-    expect([...live.listeners].some((l) => (l as unknown as { path: string }).path === projectPath(alpha.id))).toBe(true);
+    const paths = [...live.listeners].map((l) => (l as unknown as { path: string }).path);
+    expect(paths).not.toContain(projectPath(id));
+    expect(paths).toContain(projectPath(alpha.id));
   });
 });
