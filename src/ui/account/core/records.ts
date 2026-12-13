@@ -124,6 +124,24 @@ export function keptUnchanged(storage: Storage, uid: string, src: UploadSource, 
   return rec?.state === "kept" && rec.fp === fp;
 }
 
+/**
+ * C-01 (fix round; contract §7.4): the ids of this browser's `local` projects that are kept copies, for the signed-out
+ * marker (`KEPT_COPY_MARKER`). A kept copy is an item with a `kept` record of any account whose content still matches
+ * the record's fingerprint, by `keptUnchanged`, the same rule that keeps it off that account's candidate list (K4).
+ * Once edited it is a candidate again, and it is no longer marked.
+ */
+export async function keptCopyIds(storage: Storage, cryptoImpl?: CryptoLike): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const r of listAllRecords(storage)) {
+    if (r.src !== "local" || r.rec.state !== "kept" || out.has(r.srcKey)) continue;
+    const item = readBrowserItem(storage, r.uid, "local", r.srcKey);
+    if (item && keptUnchanged(storage, r.uid, "local", r.srcKey, await fingerprint(item, cryptoImpl))) {
+      out.add(r.srcKey);
+    }
+  }
+  return out;
+}
+
 // ── Browser copies ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The browser item a record names: a `local` key, a held key of `uid`, or a hold of `uid`; null when absent or unreadable. */

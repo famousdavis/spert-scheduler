@@ -17,15 +17,20 @@
  * - (d) the phase reads L as the first report whatever `oldMode` says (`liveUid` without its `oldMode` check) → F2,
  *   F6, F15, F16 red (U's namespace read as live: nothing held, its work rescued). F10 does NOT go red: its first
  *   report is nobody, so L is none either way (reported).
+ * - F-L01 (fix round, L-01): the `local` candidates read by prefix again (`readEntries(storage, LOCAL_NS)`, as at
+ *   `8efd2f4`) → "F9-unlisted" red: W and U are offered Viktor's unlisted project, and W's Close removes it.
  */
 
 import { describe, expect, it } from "vitest";
 import { pendingAcceptanceFor } from "../core/boot";
 import { shouldOpenAfterInteractiveSignIn } from "../core/candidates";
+import { fingerprint } from "../core/content-form";
 import { listHolds } from "../core/holds";
 import { activeScenariosKey, preferencesKey, projectIndexKey, projectKey } from "../core/keys";
+import { closeMove, markMoved, readBrowserItem, readMovedLine, writePending } from "../core/records";
+import { signedOutListedIds } from "../core/signed-out-list";
 import {
-  Page, count, delta, expectBoot, expectInvariants, expectLaterLoadInert, keyNamed, lines, loadFixture, rowsOf,
+  NOW, Page, count, delta, expectBoot, expectInvariants, expectLaterLoadInert, keyNamed, lines, loadFixture, rowsOf,
   type CandidateLine,
 } from "./T12-harness";
 
@@ -299,6 +304,57 @@ describe("F7 — untouched by U; if it is L's, its end step at U's settle", () =
     // W's next settle offers it: `owner` null, no row → "Saved here while you were signed in", counted.
     const w = await page.settle(W, []);
     expect(lines(w.candidates)).toEqual([{ source: "hold", name: "Wren's reading list", label: SAVED, counted: true }]);
+  });
+});
+
+// DERIVED from F9 (not a captured state; L-01, fix round): the same browser after v0.41's cloud answer stopped naming
+// Viktor's project, so the `local` index leaves its key out (Step 1 §2.2: such a key is UNIDENTIFIED, I1). v0.92.3 hides
+// it (WI-130's schema-21 floor: it was saved at schema 20); v0.93.0 must neither show, offer, count nor remove it.
+describe("F9-unlisted — DERIVED from F9: Viktor's project dropped from the `local` index (unidentified, I1)", () => {
+  const f = loadFixture("F9");
+  const VIKTOR = "Viktor's quarterly plan";
+  const ULLA = "Ulla's cloud budget";
+  const viktorKey = keyNamed(f, "local", VIKTOR);
+  const ullaKey = keyNamed(f, "local", ULLA);
+  const ullaId = ullaKey.slice("spert:project:local:".length);
+  const storage = { ...f.localStorage, [projectIndexKey("local")]: JSON.stringify([ullaId]) };
+
+  it("is the fixture F9, with only the index changed; Viktor's key is a schema-20 value", () => {
+    expect(JSON.parse(f.localStorage[projectIndexKey("local")]!)).toHaveLength(2);
+    expect((JSON.parse(f.localStorage[viktorKey]!) as { schemaVersion?: number }).schemaVersion).toBe(20);
+  });
+
+  it("the signed-out list leaves it out", () => {
+    const page = Page.releaseLoad(f, storage);
+    expect(signedOutListedIds(page.s)).toEqual([ullaId]);
+  });
+
+  it("a third person (W) is not offered it; a move of everything W is offered, then Close, removes nothing of it", async () => {
+    const page = Page.releaseLoad(f, storage);
+    const r = await page.settle(W, []);
+    expect(r.removed).toEqual([]);
+    // `local` table: Ulla's project, `owner` null (pre-v0.42.0), no row of W's: offered, counted (C-03's model).
+    expect(lines(r.candidates)).toEqual([{ source: "local", name: ULLA, label: null, counted: true }]);
+    for (const c of r.candidates) {
+      const item = readBrowserItem(page.s, W, c.source, c.srcKey)!;
+      writePending(page.s, W, c.source, c.srcKey, { fp: await fingerprint(item), name: item.name, at: NOW }, () => `acct-${c.srcKey}`);
+      expect(markMoved(page.s, W, c.source, c.srcKey)).toBe(true);
+    }
+    const closed = await closeMove(page.s, W, r.candidates.map((c) => ({ src: c.source, srcKey: c.srcKey })), { keepLocal: false, now: NOW });
+    expect(closed.removed).toEqual([{ src: "local", srcKey: ullaId }]);
+    expect(readMovedLine(page.s)?.n).toBe(1);
+    expect(page.s.getItem(viktorKey), "Viktor's key, byte-identical").toBe(f.localStorage[viktorKey]);
+    const again = await page.settle(W, []);
+    expect(lines(again.candidates)).toEqual([]);
+    expect(page.s.getItem(viktorKey), "Viktor's key, byte-identical").toBe(f.localStorage[viktorKey]);
+  });
+
+  it("U is not offered it either (listed, F9 offers it to U as \"From a project shared with you\")", async () => {
+    const page = Page.releaseLoad(f, storage);
+    const r = await page.settle(U);
+    expect(lines(r.candidates)).toEqual([]);
+    expect(r.removed).toEqual([]);
+    expect(page.s.getItem(viktorKey)).toBe(f.localStorage[viktorKey]);
   });
 });
 

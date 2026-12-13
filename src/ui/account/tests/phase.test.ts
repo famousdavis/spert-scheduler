@@ -14,6 +14,10 @@
  * - F-P3: `labelFor` counts an `owner = U` row with no row → "held table" red.
  * - F-P4: `resolveRecords` removes a moved item without the fingerprint check → "step 5" red.
  * - F-P5: P2 reversed: the `local` table recognises an `owner = V` copy against V's row → "local table" red.
+ * - F-L02 (fix round, L-02): step 5 back after step 3's removals (the order at `8efd2f4`) → "L-02: a move whose Close
+ *   never ran" red (the moved line reads 1, not 3: the recogniser removed the held entry and the hold uncounted).
+ * - F-C01 (fix round, C-01): `keptCopyIds` without the fingerprint check (any `kept` record marks) → "C-01: the
+ *   kept-copy marker" red (the edited kept copy is marked while it is a candidate again).
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
@@ -24,7 +28,9 @@ import {
   activeScenariosKey, collapsedSectionsKey, holdKey, preferencesKey, projectKey, uploadKey,
 } from "../core/keys";
 import { runAccountPhase, type PhaseResult } from "../core/phase";
-import { addDismissed, getRecord, markKept, markMoved, readMovedLine, writePending } from "../core/records";
+import {
+  addDismissed, getRecord, keptCopyIds, markKept, markMoved, readMovedLine, writePending,
+} from "../core/records";
 import { QuotaStorage } from "./fakes/quota-storage";
 import { asRow, edited, fakeLock, idSource, makeProject, put } from "./support";
 
@@ -159,6 +165,34 @@ describe("the local table (1d §3.4, P2)", () => {
     expect(r.candidates.map((c) => c.name)).toEqual(["Kept edited"]);
   });
 
+  it("C-01: the kept-copy marker marks exactly the kept copies a phase leaves off that account's list (§7.4)", async () => {
+    const kept = nul("Kept");
+    const keptEdited = nul("Kept edited");
+    const keptForV = nul("Kept for V");
+    const moved = nul("Moved");
+    const plain = nul("Plain");
+    for (const p of [kept, keptEdited, keptForV, moved, plain]) put(s, "local", p);
+    const keep = async (uid: string, p: Project) => {
+      writePending(s, uid, "local", p.id, { fp: await fingerprint(p), name: p.name, at: 1 }, () => `a-${uid}-${p.id}`);
+      markMoved(s, uid, "local", p.id);
+      return markKept(s, uid, "local", p.id);
+    };
+    expect(await keep(U, kept)).toBe(true);
+    expect(await keep(U, keptEdited)).toBe(true);
+    expect(await keep(V, keptForV)).toBe(true);
+    writePending(s, U, "local", moved.id, { fp: await fingerprint(moved), name: moved.name, at: 1 }, () => "a-moved");
+    markMoved(s, U, "local", moved.id); // moved, not kept: never marked
+    put(s, "local", edited(keptEdited)); // edited since the move: a candidate again
+    // Marked: an unchanged kept copy, whichever account it was kept for. Not marked: the edited one, the moved one, a
+    // project with no record.
+    expect([...(await keptCopyIds(s))].sort()).toEqual([kept.id, keptForV.id].sort());
+    // The same rule keeps each marked copy off its own account's list, and only that account's (§7.4).
+    const forU = await phase([]);
+    expect(forU.candidates.map((c) => c.name).sort()).toEqual(["Kept edited", "Kept for V", "Plain"]);
+    const forV = await runAccountPhase({ storage: s, uid: V, liveUid: null, rows: [], lock: fakeLock().lock, now: () => 1 });
+    expect(forV.candidates.map((c) => c.name).sort()).toEqual(["Kept", "Kept edited", "Plain"]);
+  });
+
   it("dismissed candidates are listed and marked", async () => {
     const p = nul("Dismissed");
     put(s, "local", p);
@@ -243,6 +277,42 @@ describe("step 5: upload records", () => {
     for (const p of [match, changed, gone]) expect(getRecord(s, U, "local", p.id)).toBeNull();
     expect(r.candidates.map((c) => c.name)).toEqual(["Moved changed"]);
     expect(readMovedLine(s)?.n).toBe(1);
+  });
+
+  it("L-02: a move whose Close never ran — the next phase removes the moved held entry, `local` item and rescued hold, and counts all three (n = 3)", async () => {
+    // Rev-ACCT-SCHPR-L's P1 (ee13741c), as a test. Each item is moved (`pending` → `moved`, its copy in the account: a
+    // new id, the item's own createdAt, name and content), and the page closed on the result screen: no Close.
+    const held = nul("Held one");
+    const local = nul("Local one");
+    const rescued = nul("Rescued one");
+    put(s, U, held);
+    put(s, "local", local);
+    const hk = writeHold(s, U, { kind: "rescued", project: rescued, fp: await fingerprint(rescued), at: 1 }, idSource("r"));
+    expect(hk).toBe(holdKey(U, "r1"));
+    const moveWithoutClose = async (src: "local" | "held" | "hold", srcKey: string, p: Project) => {
+      const rec = writePending(s, U, src, srcKey, { fp: await fingerprint(p), name: p.name, at: 1 }, () => `acct-${srcKey}`);
+      expect(rec).not.toBeNull();
+      expect(markMoved(s, U, src, srcKey)).toBe(true);
+      return asRow({ ...p, id: rec!.accountId }, U);
+    };
+    const rows = [
+      await moveWithoutClose("held", held.id, held),
+      await moveWithoutClose("local", local.id, local),
+      await moveWithoutClose("hold", "r1", rescued),
+    ];
+    const r = await phase(rows);
+    const keys = [projectKey(U, held.id), projectKey("local", local.id), holdKey(U, "r1")];
+    for (const k of keys) expect(s.getItem(k), k).toBeNull();
+    expect([...r.removed].sort()).toEqual([...keys].sort());
+    expect(getRecord(s, U, "held", held.id)).toBeNull();
+    expect(getRecord(s, U, "local", local.id)).toBeNull();
+    expect(getRecord(s, U, "hold", "r1")).toBeNull();
+    // Orch's moved-line ruling: ‹N› counts every item the phase's resolution of `moved` records removed.
+    expect(readMovedLine(s)?.n).toBe(3);
+    // A second phase finds nothing more to count.
+    const again = await phase(rows);
+    expect(again.removed).toEqual([]);
+    expect(readMovedLine(s)?.n).toBe(3);
   });
 
   it("kept whose copy is gone: dropped; kept present: stays; pending: returned for the retry", async () => {

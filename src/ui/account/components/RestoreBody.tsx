@@ -16,9 +16,9 @@ export interface RestoreBodyProps {
 
 /**
  * The body while a session restores with the hint (ACCOUNT-CONTRACT §9.1; FRAME §7 "Loading": the frame renders at full
- * geometry and only the body waits). Until the bound: the frame's loading state, the spinner and approved line #8 (the
- * loading line, which the Dashboard shows today while a remembered sign-in restores). After it: "Couldn't check your
- * sign-in." with "Try again" and "Continue without signing in".
+ * geometry and only the body waits). Until the bound: the frame's loading state, a spinner alone, with no words: approved
+ * line #8 is not shown, because it would be false if the restore ends signed out (Orch's ruling, applied in `72fb1bd`). After it:
+ * "Couldn't check your sign-in." with "Try again" and "Continue without signing in".
  */
 export function RestoreBody({ timedOut, onTryAgain, onContinue }: Readonly<RestoreBodyProps>) {
   if (!timedOut) {

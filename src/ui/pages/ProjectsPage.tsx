@@ -45,6 +45,7 @@ import { getCloudSyncDriver } from "@ui/hooks/use-cloud-sync";
 import { describeUnloadableDelete } from "@ui/helpers/unloadable-recovery";
 import { CLOUD_LOADING_LINE } from "@ui/helpers/cloud-load-words";
 import { AccountUnreachableBody } from "@ui/account/AccountSurfaces";
+import { useKeptCopyIds } from "@ui/account/kept-copies";
 import {
   describedByWhile,
   CLOUD_CREATE_CONTROLS_NOTE,
@@ -169,6 +170,8 @@ export function ProjectsPage() {
   // v0.93.0 (contract §9.4; 1d §3.6): signed in, the account's first load `unreachable` — the framed error (#14) with
   // "Try again" in place of the list, which stays empty; the create controls stay greyed by the gate.
   const accountUnreachable = mode === "cloud" && cloudLoadFailed;
+  // v0.93.0 (contract §7.4): signed out, the kept copies among this browser's projects, for each tile's marker.
+  const keptCopies = useKeptCopyIds(projects);
   const cloudLoadPending = !accountUnreachable && (!storageReady || (mode === "cloud" && !cloudDataLoaded));
 
   // WI-112: while the first cloud load runs, a project created here would never reach the cloud, so
@@ -797,6 +800,7 @@ export function ProjectsPage() {
                       ? () => void handleLeaveProject(project)
                       : undefined
                   }
+                  keptCopy={keptCopies.has(project.id)}
                 />
               ))}
             </div>

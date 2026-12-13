@@ -19,6 +19,7 @@ import {
   addMovedLine, dropRecord, getDismissed, keptUnchanged, listRecords, pendingForAnyUid, readBrowserItem,
   removeBrowserItem, type ListedRecord,
 } from "./records";
+import { signedOutListedIds } from "./signed-out-list";
 
 /**
  * The per-account phase (Step 1e §3.3 with 1f §2 and E8; BUILD-PLAN §1.4). At every settle of U, after the Terms check,
@@ -36,9 +37,11 @@ import {
  *    a shared project equals the readable row with its id. Anything with a `pending` record of any uid is excluded (K4).
  * 4. **Settings** (`spert:user-preferences:U`): never touched here (live: the end step; held: R13).
  * 5. **Upload records of U:** `pending` → returned for the retry (D21); `moved` → the item removed on a fingerprint
- *    match only, the record dropped; `kept` whose copy is gone → dropped.
+ *    match only, the record dropped, the removal counted in the moved line; `kept` whose copy is gone → dropped. **Run
+ *    before step 3's removals** (L-02), so a moved held entry or hold is removed here and counted, never by step 3.
  * 6. **View state** (`spert-scheduler:active-scenarios:U`, `…:collapsed-sections:U`): held → removed; live → end step.
- * 7. **Candidates** from `local`, U's held namespace (held class only) and U's holds. Live entries never; their holds are.
+ * 7. **Candidates** from `local` (only what the signed-out list shows: `signedOutListedIds`, L-01), U's held namespace
+ *    (held class only) and U's holds. Live entries never; their holds are.
  */
 
 export interface PhaseInput {
@@ -263,9 +266,24 @@ function candidateOf(source: UploadSource, srcKey: string, project: Project, l: 
   return c;
 }
 
+/**
+ * L-01 (fix round): the `local` entries the signed-out list shows (`signedOutListedIds`, a non-writing twin of
+ * `LocalStorageRepository("local").list()`), never a prefix scan: an unlisted key below WI-130's floor is unidentified
+ * (I1). An unreadable one is not an entry (I1).
+ */
+async function readSignedOutEntries(storage: Storage, cryptoImpl?: CryptoLike): Promise<Entry[]> {
+  const entries: Entry[] = [];
+  for (const id of new Set(signedOutListedIds(storage))) {
+    const key = projectKey(LOCAL_NS, id);
+    const project = readStoredProject(sGet(storage, key));
+    if (project) entries.push({ key, srcKey: id, project, fp: await fingerprint(project, cryptoImpl) });
+  }
+  return entries;
+}
+
 async function localCandidates(ctx: Ctx, dismissed: Set<string>): Promise<Candidate[]> {
   const out: Candidate[] = [];
-  for (const e of (await readEntries(ctx.storage, LOCAL_NS, ctx.crypto)).entries) {
+  for (const e of await readSignedOutEntries(ctx.storage, ctx.crypto)) {
     if (pendingForAnyUid(ctx.storage, "local", e.srcKey)) continue;
     if (keptUnchanged(ctx.storage, ctx.uid, "local", e.srcKey, e.fp)) continue;
     if (recognised(e.project, ctx.rows, ctx.uid)) continue;
@@ -305,12 +323,17 @@ async function runLocked(ctx: Ctx, cls: "live" | "held"): Promise<PhaseResult> {
   const out: PhaseResult = {
     granted: true, cls, candidates: [], removed: [], rescued: [], pending: [], unreadable: [], judgedWritten: null,
   };
+  // L-02 (fix round): step 5 runs BEFORE step 3's removals. A moved item's copy in the account recognises it (rung (c):
+  // its createdAt, name and content), so step 3 would remove a moved held entry or hold first, uncounted, and step 5
+  // would then find it gone. Resolved first, every item a `moved` record licenses goes by R1's fingerprint match and is
+  // counted in the moved line; step 3 sees only what is left. Step 3 never removes a `local` item, the only kind a
+  // `kept` record names, so step 5's other rows are unchanged by the order.
+  await resolveRecords(ctx, out);
   const own = await readEntries(ctx.storage, ctx.uid, ctx.crypto);
   out.unreadable.push(...own.unreadable);
   if (cls === "live") judgeLive(ctx, own.entries, out);
   else removeRecognisedHeld(ctx, own.entries, out);
   settleHolds(ctx, out);
-  await resolveRecords(ctx, out);
   if (cls === "held") removeHeldViewState(ctx, out);
   const dismissed = getDismissed(ctx.storage, ctx.uid);
   out.candidates = [

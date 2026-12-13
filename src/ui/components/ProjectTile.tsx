@@ -12,6 +12,7 @@ import { hexToTintedBackground } from "@ui/helpers/color-utils";
 import { TileColorPicker } from "./TileColorPicker";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { LEAVE_CONFIRM_LABEL, LEAVE_TITLE, leaveDescription } from "@ui/helpers/leave-words";
+import { KEPT_COPY_MARKER } from "@ui/helpers/spert-account";
 
 /** Alpha for the full-tile color wash. Tuned to read over both the white card
  *  (light) and the gray-800 card (dark) without overwhelming the contents. */
@@ -37,6 +38,12 @@ interface ProjectTileProps {
    * Leave in Delete's corner instead of Delete, never both. Called once the confirmation's Leave is chosen.
    */
   onLeave?: () => void;
+  /**
+   * v0.93.0 (ACCT26, contract §7.4): signed out, a project this browser kept as a copy after a move into an account,
+   * its content unchanged since. The tile then carries the module's marker, "Copy · changes here don't reach your
+   * account", as the other SPERT® Suite apps' tiles do (ProjectsPage, `useKeptCopyIds`).
+   */
+  keptCopy?: boolean;
 }
 
 function projectTileBorderClass(isDragging: boolean, archived: boolean): string {
@@ -81,6 +88,7 @@ export function ProjectTile({
   onShare,
   onExport,
   onLeave,
+  keptCopy = false,
 }: ProjectTileProps) {
   const formatDate = useDateFormat();
   // Whole tile is the drag surface: spread {...listeners} on the root. Omit
@@ -198,6 +206,11 @@ export function ProjectTile({
         <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
           Created {formatDate(formatDateISO(new Date(project.createdAt)))}
         </p>
+        {keptCopy && (
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5" data-kept-copy="">
+            {KEPT_COPY_MARKER}
+          </p>
+        )}
       </div>
 
       {/* Delete's corner — always visible, top-right, routed through ConfirmDialog. One control: Leave for a
