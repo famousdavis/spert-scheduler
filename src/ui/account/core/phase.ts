@@ -327,7 +327,10 @@ async function runLocked(ctx: Ctx, cls: "live" | "held"): Promise<PhaseResult> {
   // its createdAt, name and content), so step 3 would remove a moved held entry or hold first, uncounted, and step 5
   // would then find it gone. Resolved first, every item a `moved` record licenses goes by R1's fingerprint match and is
   // counted in the moved line; step 3 sees only what is left. Step 3 never removes a `local` item, the only kind a
-  // `kept` record names, so step 5's other rows are unchanged by the order.
+  // `kept` record names, so step 5's other rows are unchanged by the order. One step-3 row does change (FL-02): a live
+  // entry not judged at its current fingerprint (its judged-record write was refused earlier) whose rescued hold was
+  // moved, and whose moved copy is not among the confirmed rows, is rescued again into a new hold and offered again,
+  // where the old order reused the moved hold. Conservative: the content stays and nothing is lost.
   await resolveRecords(ctx, out);
   const own = await readEntries(ctx.storage, ctx.uid, ctx.crypto);
   out.unreadable.push(...own.unreadable);

@@ -11,6 +11,8 @@
  * - F-L01a: the twin without WI-130's floor (every unlisted key, as a prefix scan reads them) → "an unlisted key below
  *   schema 21", "an index this version cannot read" red.
  * - F-L01b: the twin stores the index again, as `list()` does → "writes nothing" red in every case that changes it.
+ * - F-FL01 (fix round 2, FL-01's mutant M1): with no index key the twin reads every key by prefix → "no `local` index
+ *   key" red.
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
@@ -65,6 +67,13 @@ describe("signedOutListedIds: the signed-out list, read without writing (L-01)",
     localStorage.setItem(key("broken"), "{");
     localStorage.setItem(INDEX, JSON.stringify(["a"]));
     expectTwin(["a", "m", "z"]);
+  });
+
+  it("no `local` index key at all (FL-01): only the stored keys the floor lets back", () => {
+    localStorage.setItem(key("old"), at(20, "old")); // a v0.12.0–v0.42.5 mirror copy: unidentified
+    localStorage.setItem(key("new"), at(27, "new"));
+    expect(localStorage.getItem(INDEX)).toBeNull();
+    expectTwin(["new"]);
   });
 
   it("an index this version cannot read: only the unlisted keys the floor lets back", () => {

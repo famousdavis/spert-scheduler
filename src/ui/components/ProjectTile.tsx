@@ -207,7 +207,9 @@ export function ProjectTile({
           Created {formatDate(formatDateISO(new Date(project.createdAt)))}
         </p>
         {keptCopy && (
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5" data-kept-copy="">
+          // F2-2: the marker's own text classes, at least 4.5 : 1 on every tile colour and None, light and dark, on a
+          // tile that is not archived (measured in a production build). The meta lines above keep theirs (v0.93.1).
+          <p className="text-xs text-gray-600 dark:text-gray-300 mt-0.5" data-kept-copy="">
             {KEPT_COPY_MARKER}
           </p>
         )}

@@ -125,19 +125,17 @@ export function keptUnchanged(storage: Storage, uid: string, src: UploadSource, 
 }
 
 /**
- * C-01 (fix round; contract §7.4): the ids of this browser's `local` projects that are kept copies, for the signed-out
- * marker (`KEPT_COPY_MARKER`). A kept copy is an item with a `kept` record of any account whose content still matches
- * the record's fingerprint, by `keptUnchanged`, the same rule that keeps it off that account's candidate list (K4).
- * Once edited it is a candidate again, and it is no longer marked.
+ * C-01 and F2-1 (fix rounds; contract §7.4's marker bullet): the ids of this browser's `local` projects that are kept
+ * copies, for the signed-out marker (`KEPT_COPY_MARKER`). The marker follows the RECORD: every `local` item that has a
+ * `kept` record of any account, while the item exists, edited or not, as Story Map, Forecaster and AHP mark theirs.
+ * Candidacy is a different rule (§7.4's next bullet): `keptUnchanged` keeps a kept copy off that account's list only
+ * while its content matches the fingerprint, so an edited copy is marked AND a candidate again.
  */
-export async function keptCopyIds(storage: Storage, cryptoImpl?: CryptoLike): Promise<Set<string>> {
+export function keptCopyIds(storage: Storage): Set<string> {
   const out = new Set<string>();
   for (const r of listAllRecords(storage)) {
-    if (r.src !== "local" || r.rec.state !== "kept" || out.has(r.srcKey)) continue;
-    const item = readBrowserItem(storage, r.uid, "local", r.srcKey);
-    if (item && keptUnchanged(storage, r.uid, "local", r.srcKey, await fingerprint(item, cryptoImpl))) {
-      out.add(r.srcKey);
-    }
+    if (r.src !== "local" || r.rec.state !== "kept") continue;
+    if (sGet(storage, projectKey(LOCAL_NS, r.srcKey)) !== null) out.add(r.srcKey);
   }
   return out;
 }
