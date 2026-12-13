@@ -120,6 +120,9 @@ beforeEach(() => {
     remove: vi.fn().mockResolvedValue(undefined),
     cancelPendingSave: vi.fn(),
     cancelPendingSaves: vi.fn(),
+    // v0.93.1: a list load keeps this page's unlanded edits and skips a creating project's listener.
+    unsentChangeIds: vi.fn(() => new Set<string>()),
+    creatingIds: vi.fn(() => new Set<string>()),
     savePreferences: vi.fn(),
     dispose: vi.fn(),
     leaveProject: vi.fn(),

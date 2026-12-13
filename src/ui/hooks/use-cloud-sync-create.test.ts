@@ -51,6 +51,8 @@ interface DriverMock {
   remove: ReturnType<typeof vi.fn>;
   cancelPendingSave: ReturnType<typeof vi.fn>;
   cancelPendingSaves: ReturnType<typeof vi.fn>;
+  unsentChangeIds: ReturnType<typeof vi.fn>;
+  creatingIds: ReturnType<typeof vi.fn>;
   savePreferences: ReturnType<typeof vi.fn>;
   dispose: ReturnType<typeof vi.fn>;
 }
@@ -115,6 +117,9 @@ function freshDriverMock(): DriverMock {
     remove: vi.fn().mockResolvedValue(undefined),
     cancelPendingSave: vi.fn(),
     cancelPendingSaves: vi.fn(),
+    // v0.93.1: a list load keeps this page's unlanded edits and skips a creating project's listener.
+    unsentChangeIds: vi.fn(() => new Set<string>()),
+    creatingIds: vi.fn(() => new Set<string>()),
     savePreferences: vi.fn(),
     dispose: vi.fn(),
   };
