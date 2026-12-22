@@ -19,8 +19,9 @@ import { goToCollection, urlProjectId } from "./navigation";
  *
  * The Connect AI session: at the first load of a session no Connect AI session is live in this page (its panel needs a
  * project on screen), and the one it could carry on with is the one whose id this browser stored; that one could be
- * bound to a browser item, so it is ended, with its key (`endStoredAiSession`). Nobody signs out here: the sessions of
- * the person's other tabs stay as they are, and a sign-out still ends them.
+ * bound to a browser item, so it is ended, with its key (`endStoredAiSession`). Nobody signs out here: the other
+ * recorded sessions stay as they are, and a sign-out still ends them; the stored one ends even if another tab has it
+ * live.
  */
 
 /** Does this browser hold `id`: a `spert:project:local:` key, or the project of a hold of `uid`? */

@@ -307,7 +307,8 @@ export async function endAiSessionForSignOut(): Promise<AiSignOutTeardownResult>
 
 /**
  * End only the session this page could carry on with, the one whose id is stored, and forget it and the consent. Nobody
- * is signing out: the sessions of the browser's other tabs stay as they are, and stay recorded.
+ * is signing out: the other recorded sessions stay as they are, and stay recorded; the stored one ends even if another
+ * tab has it live.
  *
  * @return {Promise<AiSignOutTeardownResult>} What happened.
  */

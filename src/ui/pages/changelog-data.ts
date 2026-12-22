@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.93.5",
+    date: "2026-12-22",
+    sections: [
+      {
+        title: "Changed",
+        items: [
+          "Signing out now ends Connect AI in every tab of the browser.",
+          "Disconnect ends Connect AI in the tab where you click it. Connect AI in your other tabs goes on.",
+          "If Connect AI cannot be ended straight away, for example while you are offline, Scheduler tries again the next time it opens or is back online.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.93.4",
     date: "2026-12-22",
     sections: [
