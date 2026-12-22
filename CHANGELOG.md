@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.93.2 — 2026-12-22
+
+### Internal
+
+- **The reference-only copy of the Firestore rules is back in step with the canonical one.** This project keeps a copy of the suite-wide Firestore security rules. It is never deployed — the canonical file lives in the landing-page project and is released from there — but two tests read it from disk, which is why it has to stay in step.
+
+- **What moved is the rule for the project snapshot Connect AI's Read Mode sends.** A snapshot write must match what the apps send: it goes to the session's one current snapshot, the session must exist with Read Mode on, only the fields the apps use are accepted, and it must expire within 8 days. Landing-page 2.16.5 made this change, and it is already live.
+
+- **The copy's deliberate differences from the canonical file are untouched**: its own preamble and three comments.
+
+- **Nothing in this app behaves differently.** No Scheduler screen, calculation or stored value is touched.
+
 ## 0.93.1 — 2026-12-12
 
 ### Fixed
