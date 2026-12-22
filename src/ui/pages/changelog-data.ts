@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.93.3",
+    date: "2026-12-22",
+    sections: [
+      {
+        title: "Changed",
+        items: [
+          "Connect AI needs a new code once. The first time you use Connect AI after this update, SPERT® Scheduler starts a new session, so give your AI assistant the new code. After that, it reconnects as before.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.93.2",
     date: "2026-12-22",
     sections: [
