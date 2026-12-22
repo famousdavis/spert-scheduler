@@ -14,7 +14,7 @@
  *   stored Connect AI session untouched.
  *
  * Falsifiers (each run once; WP9 report): T13U-F1 `refused-url.ts` `browserHolds` · return false → (a) and (b) red (the
- * notice shows, the URL stays); T13U-F2 `refused-url.ts` `leaveRefusedBrowserItem` · drop `endAiSessionForSignOut()` →
+ * notice shows, the URL stays); T13U-F2 `refused-url.ts` `leaveRefusedBrowserItem` · drop `endStoredAiSession()` →
  * (a)'s Connect AI assertion red.
  */
 

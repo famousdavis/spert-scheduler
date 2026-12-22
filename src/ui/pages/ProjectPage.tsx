@@ -395,8 +395,8 @@ export function ProjectPage() {
     }
     return ok;
   }, [startSession]);
-  // The feed is session-scoped: an explicit disconnect ends the session (a
-  // later connect always creates a fresh one), so drop the old session's rows.
+  // The feed is session-scoped: an explicit disconnect ends this tab's session (a later connect starts a new one, or
+  // carries on with one another tab started for this project), so drop the old session's rows.
   const handleAiDisconnect = useCallback(async () => {
     await stopSession();
     setAiFeed([]);

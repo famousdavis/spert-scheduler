@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import { endAiSessionForSignOut } from "@app/ai-session-teardown";
+import { endStoredAiSession } from "@app/ai-session-teardown";
 import type { LoadAllResult } from "@infrastructure/firebase/firestore-driver";
 import { listHolds } from "@ui/account/core/holds";
 import { LOCAL_NS, projectKey, sGet } from "@ui/account/core/keys";
@@ -18,8 +18,9 @@ import { goToCollection, urlProjectId } from "./navigation";
  * person lost access to keeps its "no longer available" lines.
  *
  * The Connect AI session: at the first load of a session no Connect AI session is live in this page (its panel needs a
- * project on screen), so the only one there can be is the one this browser stored, from the page before; the one
- * that could be bound to a browser item. It is ended as `becomeSignedInFromBrowser` ends it.
+ * project on screen), and the one it could carry on with is the one whose id this browser stored; that one could be
+ * bound to a browser item, so it is ended, with its key (`endStoredAiSession`). Nobody signs out here: the sessions of
+ * the person's other tabs stay as they are, and a sign-out still ends them.
  */
 
 /** Does this browser hold `id`: a `spert:project:local:` key, or the project of a hold of `uid`? */
@@ -39,7 +40,7 @@ function answeredIds(result: LoadAllResult): Set<string> {
 export function leaveRefusedBrowserItem(uid: string, result: LoadAllResult): boolean {
   const id = urlProjectId();
   if (id === null || answeredIds(result).has(id) || !browserHolds(localStorage, uid, id)) return false;
-  endAiSessionForSignOut().catch((e: unknown) =>
+  endStoredAiSession().catch((e: unknown) =>
     console.error("[account] ending the Connect AI session failed:", e instanceof Error ? e.message : "unknown"),
   );
   goToCollection();
