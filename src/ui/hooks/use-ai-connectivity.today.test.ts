@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 
 const fs = vi.hoisted(() => ({
-  getDoc: vi.fn(),
+  getDocFromServer: vi.fn(),
   updateDoc: vi.fn(),
   setDoc: vi.fn(),
   deleteDoc: vi.fn(),
@@ -24,7 +24,7 @@ vi.mock("firebase/firestore", () => ({
   where: vi.fn(() => ({ __where: true })),
   orderBy: vi.fn(() => ({ __order: true })),
   serverTimestamp: vi.fn(() => ({ __ts: true })),
-  getDoc: fs.getDoc,
+  getDocFromServer: fs.getDocFromServer,
   updateDoc: fs.updateDoc,
   setDoc: fs.setDoc,
   deleteDoc: fs.deleteDoc,
@@ -37,19 +37,21 @@ vi.mock("@infrastructure/firebase/firebase", () => ({
 }));
 
 import { useAiConnectivity } from "./use-ai-connectivity";
-import { AI_SESSION_ID_KEY } from "@app/ai-connectivity-constants";
+import { AI_SESSION_ID_KEY, AI_SESSION_CREATED_KEY } from "@app/ai-connectivity-constants";
 import type { Project } from "@domain/models/types";
 
 const project = { id: "P1", name: "P", scenarios: [] } as unknown as Project;
+/** The stored session's `createdAt`, recorded as this browser's own. */
+const CREATED_AT = { seconds: 1_700_000_000, nanoseconds: 123_000_000 };
 /** The snapshot writes so far: the setDoc calls whose payload carries the project. */
 const snapshotWrites = () => fs.setDoc.mock.calls.filter((c) => (c as unknown[])[1] && "project" in ((c as unknown[])[1] as object)).length;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 9, 27, 23, 58, 0) }); // Tue 23:58, local
   localStorage.clear();
-  fs.getDoc.mockReset().mockResolvedValue({
+  fs.getDocFromServer.mockReset().mockResolvedValue({
     exists: () => true,
-    data: () => ({ consentRead: true, openProductId: "P1", expiresAt: { toDate: () => new Date(Date.now() + 1_000_000) } }),
+    data: () => ({ createdAt: CREATED_AT, consentRead: true, openProductId: "P1", expiresAt: { toDate: () => new Date(Date.now() + 1_000_000) } }),
   });
   fs.updateDoc.mockReset().mockResolvedValue(undefined);
   fs.setDoc.mockReset().mockResolvedValue(undefined);
@@ -63,6 +65,7 @@ afterEach(() => {
 describe("the AI snapshot and the day", () => {
   it("is written again when the local day turns, with nothing else changed", async () => {
     localStorage.setItem(AI_SESSION_ID_KEY, "sess-today");
+    localStorage.setItem(AI_SESSION_CREATED_KEY, JSON.stringify({ id: "sess-today", ...CREATED_AT }));
     const { result } = renderHook(() => useAiConnectivity({
       project, activeScenarioId: null, workCalendar: undefined, applyAiBatch: vi.fn(() => []), clearAiUndoFrame: vi.fn(),
     }));

@@ -20,6 +20,8 @@ export const AI_PRIVACY_URL = "https://spertsuite.com/ai-privacy";
 
 // localStorage keys — Scheduler-namespaced.
 export const AI_SESSION_ID_KEY = "spert_scheduler_ai_session_id";
+/** `{id, seconds, nanoseconds}`: the session this browser created (`ai-session-record.ts`). */
+export const AI_SESSION_CREATED_KEY = "spert_scheduler_ai_session_created";
 export const AI_CONSENT_KEY = "spert_scheduler_ai_consent";
 export const AI_LAST_SEQ_PREFIX = "spert_scheduler_ai_last_seq:";
 
@@ -43,8 +45,16 @@ export const SCHEDULER_APP_ID = "scheduler";
 export const AI_TEARDOWN_PENDING_KEY = "spert_scheduler_ai_teardown_pending";
 
 /**
+ * The silent list: a JSON array of the ids of sessions Connect AI will not carry on with and that are still to be ended
+ * on the server (`discardAiSession` in `ai-session-teardown.ts`). Session ids only, never anything about a person. It
+ * shows the user nothing, and it outlives a sign-out: `clearAiConnectivityKeys` leaves it alone.
+ */
+export const AI_END_LIST_KEY = "spert_scheduler_ai_end_pending";
+
+/**
  * AI-2 (v0.79.x audit): remove every Connect-AI localStorage key — the session id, the stored
- * consent, and every per-session op cursor (`AI_LAST_SEQ_PREFIX` + sessionId). Called on sign-out
+ * consent, the record of the session this browser created, and every per-session op cursor
+ * (`AI_LAST_SEQ_PREFIX` + sessionId) — but not the silent list (`AI_END_LIST_KEY`). Called on sign-out
  * and on a change of user so the next person on a shared browser cannot inherit the previous user's
  * AI session or skip the consent window. These keys are NOT namespaced (an AI session can exist even
  * in local mode — creation needs no sign-in), so they are cleared regardless of the active namespace.
@@ -55,6 +65,7 @@ export function clearAiConnectivityKeys(): void {
   try {
     localStorage.removeItem(AI_SESSION_ID_KEY);
     localStorage.removeItem(AI_CONSENT_KEY);
+    localStorage.removeItem(AI_SESSION_CREATED_KEY);
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith(AI_LAST_SEQ_PREFIX)) localStorage.removeItem(key);
     }

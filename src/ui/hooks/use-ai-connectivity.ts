@@ -11,7 +11,7 @@ import {
   setDoc,
   deleteDoc,
   serverTimestamp,
-  getDoc,
+  getDocFromServer,
 } from "firebase/firestore";
 import type {
   QuerySnapshot,
@@ -37,6 +37,7 @@ import {
 } from "@app/api/ai-snapshot-service";
 import {
   AI_SESSION_ID_KEY,
+  AI_SESSION_CREATED_KEY,
   AI_CONSENT_KEY,
   AI_CONSENT_VERSION,
   AI_SESSIONS_COL,
@@ -56,7 +57,13 @@ import {
   earlierSessionNotice,
 } from "./ai-connectivity-utils";
 import { holdSessionLock, queryLockedNames, sessionLockName } from "./ai-session-lock";
-import { endEarlierAiSession } from "@app/ai-session-teardown";
+import { discardAiSession, endEarlierAiSession } from "@app/ai-session-teardown";
+import {
+  isRecordedCreation,
+  readAiSessionRecord,
+  storeAiSessionRecord,
+  type AiSessionRecord,
+} from "@app/ai-session-record";
 import { registerAiDrain } from "@ui/account/session/ai-drain";
 
 // ── Public types ────────────────────────────────────────────────────────────
@@ -163,19 +170,29 @@ function snapshotDocRef(sessionId: string): DocumentReference {
 
 /**
  * Resolve which session id to use: resume a live stored session, or mint a new
- * one. Returns `null` only on a hard read failure (caller aborts start).
+ * one. Returns `null` only on a hard read failure (caller aborts start): that is neither a match nor a refusal,
+ * so nothing is ended or forgotten.
+ *
+ * Only a session this browser created is carried on with: its document's server `createdAt` must equal the recorded
+ * one. That is asked before anything else is read from the document. Any other session, one with no record included,
+ * is discarded silently and a new one is started.
  */
 async function resolveSessionId(
   storedId: string | null
 ): Promise<ResolvedSession | null> {
   if (!storedId) return freshSession();
   try {
-    const snap = await getDoc(doc(currentDb(), AI_SESSIONS_COL, storedId));
+    const snap = await getDocFromServer(doc(currentDb(), AI_SESSIONS_COL, storedId));
     if (!snap.exists()) {
       clearLastSeq(storedId);
       return freshSession();
     }
     const d = snap.data();
+    const record = readAiSessionRecord(storedId);
+    if (!record || !isRecordedCreation(record, d.createdAt)) {
+      discardAiSession(storedId);
+      return freshSession();
+    }
     const storedExp = (d.expiresAt as { toDate?: () => Date } | undefined)?.toDate?.();
     if (storedExp && storedExp < new Date()) {
       clearLastSeq(storedId);
@@ -219,6 +236,28 @@ async function endEarlierSession(
   return earlierSessionNotice(earlierName, openName, inUse, waiting);
 }
 
+/**
+ * Record the session just created, by the `createdAt` the server gave it, so a later start can carry on with it. A
+ * failed read records nothing: the session works now and is not resumed later. Returns false when the stored id is
+ * gone, because the person signed out while this was read: the new session is then discarded and the start stops.
+ */
+async function recordCreatedSession(sessionId: string): Promise<boolean> {
+  let createdAt: unknown = null;
+  try {
+    const snap = await getDocFromServer(doc(currentDb(), AI_SESSIONS_COL, sessionId));
+    createdAt = snap.data()?.createdAt;
+  } catch (err) {
+    console.warn("[AI] The new session could not be recorded; it will not be resumed later:", err);
+  }
+  const storedId = localStorage.getItem(AI_SESSION_ID_KEY);
+  if (storedId === null) {
+    discardAiSession(sessionId);
+    return false;
+  }
+  if (storedId === sessionId) storeAiSessionRecord(sessionId, createdAt);
+  return true;
+}
+
 async function createFreshSession(
   sessionId: string,
   consentRead: boolean,
@@ -240,11 +279,11 @@ async function createFreshSession(
       // aiLastSeenAt intentionally OMITTED: MCP-server-owned. Including it fails
       // the Firestore create rule's hasOnly check.
     });
-    return true;
   } catch (err) {
     console.error("[AI] Session creation failed:", err);
     return false;
   }
+  return recordCreatedSession(sessionId);
 }
 
 type ResumeResult = "ok" | "abort" | "recreate";
@@ -360,6 +399,8 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
   // AI-4: the project this session's op-listener is bound to. Set when a session
   // is established; the drain guard rejects ops once the open project diverges.
   const boundProjectIdRef = useRef<string | null>(null);
+  // The live session's record, which its document is compared with; null when its create could not be recorded.
+  const recordRef = useRef<AiSessionRecord | null>(null);
 
   // Firestore listener + timer handles.
   const opsUnsubRef = useRef<(() => void) | null>(null);
@@ -401,6 +442,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
     releaseLockRef.current?.(); releaseLockRef.current = null;
     activeSessionIdRef.current = null;
     boundProjectIdRef.current = null;
+    recordRef.current = null;
     opRetryCountRef.current = 0;
     sessionRetryCountRef.current = 0;
   }, []);
@@ -505,9 +547,15 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
   }, [scheduleSnapshot, localTeardown]);
 
   // ── Session doc listener handlers ──────────────────────────────────────────
+  // Attach only after the acknowledged create: before that, this browser's own `createdAt` is null once.
   const makeSessionHandlers = useCallback((sessionId: string) => {
     const onNext = (snap: DocumentSnapshot) => {
-      if (!snap.exists()) {
+      const record = recordRef.current;
+      const replaced =
+        snap.exists() && record?.id === sessionId && !isRecordedCreation(record, snap.data()?.createdAt);
+      // The document at this id is no longer the one this browser created: end here, and discard it.
+      if (replaced) discardAiSession(sessionId);
+      if (replaced || !snap.exists()) {
         localTeardown();
         setSessionState({ sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, notice: null });
         return;
@@ -628,6 +676,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
       localStorage.setItem(AI_SESSION_ID_KEY, sessionId);
       writeConsentLocal(consentRead);
       activeSessionIdRef.current = sessionId;
+      recordRef.current = readAiSessionRecord(sessionId);
 
       // AI-4: a stored session may only resume into the project it was opened for.
       // If it was opened for a different project, recreate instead — otherwise its
@@ -665,6 +714,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
         lastAppliedSeqRef.current = 0;
         const created = await createFreshSession(sessionId, consentRead, project.id);
         if (!created) { activeSessionIdRef.current = null; return false; }
+        recordRef.current = readAiSessionRecord(sessionId);
       }
 
       // AI-4: bind this session's op-listener to the current project.
@@ -691,6 +741,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
       await teardown(sessionId);
     }
     localStorage.removeItem(AI_SESSION_ID_KEY);
+    localStorage.removeItem(AI_SESSION_CREATED_KEY);
     localStorage.removeItem(AI_CONSENT_KEY);
     setSessionState({ sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, notice: null });
   }, [teardown]);

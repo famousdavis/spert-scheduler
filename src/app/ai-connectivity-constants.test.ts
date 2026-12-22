@@ -12,6 +12,8 @@ import {
   AI_SESSION_ID_KEY,
   AI_CONSENT_KEY,
   AI_LAST_SEQ_PREFIX,
+  AI_SESSION_CREATED_KEY,
+  AI_END_LIST_KEY,
 } from "./ai-connectivity-constants";
 
 describe("clearAiConnectivityKeys (AI-2)", () => {
@@ -31,6 +33,16 @@ describe("clearAiConnectivityKeys (AI-2)", () => {
     expect(localStorage.getItem(AI_LAST_SEQ_PREFIX + "sess-123")).toBeNull();
     expect(localStorage.getItem(AI_LAST_SEQ_PREFIX + "sess-456")).toBeNull();
     expect(localStorage.getItem("spert:storage-mode")).toBe("cloud");
+  });
+
+  it("removes the record of the created session and keeps the list of sessions still to be ended", () => {
+    localStorage.setItem(AI_SESSION_CREATED_KEY, JSON.stringify({ id: "sess-123", seconds: 1, nanoseconds: 2 }));
+    localStorage.setItem(AI_END_LIST_KEY, JSON.stringify(["sess-456"]));
+
+    clearAiConnectivityKeys();
+
+    expect(localStorage.getItem(AI_SESSION_CREATED_KEY)).toBeNull();
+    expect(localStorage.getItem(AI_END_LIST_KEY)).toBe(JSON.stringify(["sess-456"]));
   });
 
   it("is a no-op, and does not throw, when no AI keys are present", () => {

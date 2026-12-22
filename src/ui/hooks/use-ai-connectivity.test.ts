@@ -15,7 +15,7 @@ import { renderHook, act } from "@testing-library/react";
 // Reconfigurable spies shared with the firebase/firestore mock (hoisted so the
 // mock factory can close over them).
 const fs = vi.hoisted(() => ({
-  getDoc: vi.fn(),
+  getDocFromServer: vi.fn(),
   updateDoc: vi.fn(),
   setDoc: vi.fn(),
   deleteDoc: vi.fn(),
@@ -33,7 +33,7 @@ vi.mock("firebase/firestore", () => ({
   where: vi.fn(() => ({ __where: true })),
   orderBy: vi.fn(() => ({ __order: true })),
   serverTimestamp: vi.fn(() => ({ __ts: true })),
-  getDoc: fs.getDoc,
+  getDocFromServer: fs.getDocFromServer,
   updateDoc: fs.updateDoc,
   setDoc: fs.setDoc,
   deleteDoc: fs.deleteDoc,
@@ -49,7 +49,7 @@ vi.mock("@infrastructure/firebase/firebase", () => ({
 }));
 
 import { useAiConnectivity } from "./use-ai-connectivity";
-import { AI_SESSION_ID_KEY, AI_CONSENT_KEY } from "@app/ai-connectivity-constants";
+import { AI_SESSION_ID_KEY, AI_SESSION_CREATED_KEY, AI_CONSENT_KEY } from "@app/ai-connectivity-constants";
 import type { Project } from "@domain/models/types";
 
 const project = { id: "P1", name: "P", scenarios: [] } as unknown as Project;
@@ -64,10 +64,18 @@ function makeParams() {
   };
 }
 
+/** The `createdAt` the stored session's document carries, and this browser's record of having created it. */
+const CREATED_AT = { seconds: 1_700_000_000, nanoseconds: 123_000_000 };
+function storeSession(id: string) {
+  localStorage.setItem(AI_SESSION_ID_KEY, id);
+  localStorage.setItem(AI_SESSION_CREATED_KEY, JSON.stringify({ id, ...CREATED_AT }));
+}
+
 function existingSession(consentRead: boolean, openProductId: string = "P1") {
   return {
     exists: () => true,
     data: () => ({
+      createdAt: CREATED_AT,
       consentRead,
       openProductId,
       expiresAt: { toDate: () => new Date(Date.now() + 1_000_000) },
@@ -83,7 +91,7 @@ function readConsent(): { read?: boolean } | null {
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
-  fs.getDoc.mockReset();
+  fs.getDocFromServer.mockReset();
   fs.updateDoc.mockReset();
   fs.setDoc.mockReset().mockResolvedValue(undefined);
   fs.deleteDoc.mockReset().mockResolvedValue(undefined);
@@ -97,8 +105,8 @@ afterEach(() => {
 
 describe("resumeSession consent-write-failure handling (A4)", () => {
   it("aborts and reverts local consent when a consent UPGRADE (off → Read) fails transiently", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-up");
-    fs.getDoc.mockResolvedValue(existingSession(false)); // server currently read:false
+    storeSession("sess-up");
+    fs.getDocFromServer.mockResolvedValue(existingSession(false)); // server currently read:false
     fs.updateDoc.mockRejectedValue({ code: "unavailable" }); // transient, not not-found/permission-denied
 
     const { result } = renderHook(() => useAiConnectivity(makeParams()));
@@ -118,8 +126,8 @@ describe("resumeSession consent-write-failure handling (A4)", () => {
   });
 
   it("AI-6: aborts but KEEPS the user's Read-off choice when a consent DOWNGRADE fails transiently", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-down");
-    fs.getDoc.mockResolvedValue(existingSession(true)); // server currently read:true
+    storeSession("sess-down");
+    fs.getDocFromServer.mockResolvedValue(existingSession(true)); // server currently read:true
     fs.updateDoc.mockRejectedValue({ code: "unavailable" });
 
     const { result } = renderHook(() => useAiConnectivity(makeParams()));
@@ -139,7 +147,7 @@ describe("resumeSession consent-write-failure handling (A4)", () => {
 
 describe("changePermissions fails closed on a write error (A4 regression guard)", () => {
   it("returns false and makes no optimistic state change in either direction", async () => {
-    // No stored session id → fresh session path (no getDoc, setDoc succeeds).
+    // No stored session id → fresh session path (no getDocFromServer, setDoc succeeds).
     const { result } = renderHook(() => useAiConnectivity(makeParams()));
 
     let started: boolean | undefined;
@@ -177,8 +185,8 @@ describe("AI-4 project binding", () => {
     // Threat reproduction: a session authored against P2 is present, but the open
     // project is P1. Pre-fix, resumeSession rebinds openProductId to P1 and P2's
     // queued edits drain into P1. The fix must start fresh instead.
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-P2");
-    fs.getDoc.mockResolvedValue(existingSession(true, "P2"));
+    storeSession("sess-P2");
+    fs.getDocFromServer.mockResolvedValue(existingSession(true, "P2"));
     fs.setDoc.mockResolvedValue(undefined);
 
     const { result } = renderHook(() => useAiConnectivity(makeParams()));
@@ -203,8 +211,8 @@ describe("AI-4 project binding", () => {
   });
 
   it("resumes in place when the stored session was opened for THIS project (control)", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-P1");
-    fs.getDoc.mockResolvedValue(existingSession(true, "P1"));
+    storeSession("sess-P1");
+    fs.getDocFromServer.mockResolvedValue(existingSession(true, "P1"));
     fs.updateDoc.mockResolvedValue(undefined);
 
     const { result } = renderHook(() => useAiConnectivity(makeParams()));

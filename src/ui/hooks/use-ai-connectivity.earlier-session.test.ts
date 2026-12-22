@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 
 const fs = vi.hoisted(() => ({
-  getDoc: vi.fn(),
+  getDocFromServer: vi.fn(),
   updateDoc: vi.fn(),
   setDoc: vi.fn(),
   deleteDoc: vi.fn(),
@@ -30,7 +30,7 @@ vi.mock("firebase/firestore", () => ({
   where: vi.fn(() => ({ __where: true })),
   orderBy: vi.fn(() => ({ __order: true })),
   serverTimestamp: vi.fn(() => ({ __ts: true })),
-  getDoc: fs.getDoc,
+  getDocFromServer: fs.getDocFromServer,
   updateDoc: fs.updateDoc,
   setDoc: fs.setDoc,
   deleteDoc: fs.deleteDoc,
@@ -43,7 +43,10 @@ vi.mock("@infrastructure/firebase/firebase", () => ({
   getTeardownAiSession: () => null,
 }));
 
-const teardownMock = vi.hoisted(() => ({ endEarlierAiSession: vi.fn(() => Promise.resolve(true)) }));
+const teardownMock = vi.hoisted(() => ({
+  endEarlierAiSession: vi.fn(() => Promise.resolve(true)),
+  discardAiSession: vi.fn(),
+}));
 vi.mock("@app/ai-session-teardown", () => teardownMock);
 
 const lockMock = vi.hoisted(() => ({
@@ -57,7 +60,7 @@ vi.mock("./ai-session-lock", () => ({
 }));
 
 import { useAiConnectivity } from "./use-ai-connectivity";
-import { AI_SESSION_ID_KEY, AI_LAST_SEQ_PREFIX } from "@app/ai-connectivity-constants";
+import { AI_SESSION_ID_KEY, AI_SESSION_CREATED_KEY, AI_LAST_SEQ_PREFIX } from "@app/ai-connectivity-constants";
 import type { Project } from "@domain/models/types";
 
 const BETA = { id: "P1", name: "Beta", scenarios: [] } as unknown as Project;
@@ -74,12 +77,20 @@ function makeParams(projectName: (id: string) => string | undefined = (id) => NA
   };
 }
 
+/** The `createdAt` the stored session's document carries, and this browser's record of having created it. */
+const CREATED_AT = { seconds: 1_700_000_000, nanoseconds: 123_000_000 };
+function storeSession(id: string) {
+  localStorage.setItem(AI_SESSION_ID_KEY, id);
+  localStorage.setItem(AI_SESSION_CREATED_KEY, JSON.stringify({ id, ...CREATED_AT }));
+}
+
 /** The stored session's doc: opened for `openProductId`, last heartbeat `heartbeatAgoMs` ago. */
 function storedSession(openProductId: string, opts: { lastSeq?: number; heartbeatAgoMs?: number } = {}) {
   const beat = opts.heartbeatAgoMs === undefined ? null : new Date(Date.now() - opts.heartbeatAgoMs);
   return {
     exists: () => true,
     data: () => ({
+      createdAt: CREATED_AT,
       consentRead: true,
       openProductId,
       expiresAt: { toDate: () => new Date(Date.now() + 1_000_000) },
@@ -109,7 +120,7 @@ const release = vi.fn();
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
-  fs.getDoc.mockReset();
+  fs.getDocFromServer.mockReset();
   fs.updateDoc.mockReset().mockResolvedValue(undefined);
   fs.setDoc.mockReset().mockResolvedValue(undefined);
   fs.deleteDoc.mockReset().mockResolvedValue(undefined);
@@ -127,8 +138,8 @@ afterEach(() => {
 
 describe("ending the earlier project's session (v0.91.0)", () => {
   it("ends a stored session for another project that no tab holds, and names both projects", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-P2");
-    fs.getDoc.mockResolvedValue(storedSession("P2"));
+    storeSession("sess-P2");
+    fs.getDocFromServer.mockResolvedValue(storedSession("P2"));
 
     const { result, ok } = await start();
 
@@ -142,9 +153,9 @@ describe("ending the earlier project's session (v0.91.0)", () => {
   });
 
   it("says the AI's unapplied changes are lost when the relay's counter is past this browser's cursor", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-P2");
+    storeSession("sess-P2");
     localStorage.setItem(AI_LAST_SEQ_PREFIX + "sess-P2", "1");
-    fs.getDoc.mockResolvedValue(storedSession("P2", { lastSeq: 3 }));
+    fs.getDocFromServer.mockResolvedValue(storedSession("P2", { lastSeq: 3 }));
 
     const { result } = await start();
 
@@ -153,9 +164,9 @@ describe("ending the earlier project's session (v0.91.0)", () => {
   });
 
   it("leaves a session another tab still holds, and says it is still open there", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-P2");
+    storeSession("sess-P2");
     lockMock.queryLockedNames.mockResolvedValue(new Set(["spert-scheduler-ai:sess-P2"]));
-    fs.getDoc.mockResolvedValue(storedSession("P2", { lastSeq: 3 }));
+    fs.getDocFromServer.mockResolvedValue(storedSession("P2", { lastSeq: 3 }));
 
     const { result } = await start();
 
@@ -164,8 +175,8 @@ describe("ending the earlier project's session (v0.91.0)", () => {
   });
 
   it("ends it when Web Locks work and the heartbeat is fresh: this tab left the project seconds ago", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-P2");
-    fs.getDoc.mockResolvedValue(storedSession("P2", { heartbeatAgoMs: 5_000 }));
+    storeSession("sess-P2");
+    fs.getDocFromServer.mockResolvedValue(storedSession("P2", { heartbeatAgoMs: 5_000 }));
 
     await start();
 
@@ -173,9 +184,9 @@ describe("ending the earlier project's session (v0.91.0)", () => {
   });
 
   it("without Web Locks, a heartbeat under 90 s means another tab: left running", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-P2");
+    storeSession("sess-P2");
     lockMock.queryLockedNames.mockResolvedValue(null);
-    fs.getDoc.mockResolvedValue(storedSession("P2", { heartbeatAgoMs: 30_000 }));
+    fs.getDocFromServer.mockResolvedValue(storedSession("P2", { heartbeatAgoMs: 30_000 }));
 
     const { result } = await start();
 
@@ -184,9 +195,9 @@ describe("ending the earlier project's session (v0.91.0)", () => {
   });
 
   it("without Web Locks, a heartbeat 90 s old or more means no tab: ended", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-P2");
+    storeSession("sess-P2");
     lockMock.queryLockedNames.mockResolvedValue(null);
-    fs.getDoc.mockResolvedValue(storedSession("P2", { heartbeatAgoMs: 120_000 }));
+    fs.getDocFromServer.mockResolvedValue(storedSession("P2", { heartbeatAgoMs: 120_000 }));
 
     const { result } = await start();
 
@@ -195,8 +206,8 @@ describe("ending the earlier project's session (v0.91.0)", () => {
   });
 
   it("ends the session of a project that no longer exists, with no line (it cannot be named)", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-gone");
-    fs.getDoc.mockResolvedValue(storedSession("P9"));
+    storeSession("sess-gone");
+    fs.getDocFromServer.mockResolvedValue(storedSession("P9"));
 
     const { result } = await start(makeParams(() => undefined));
 
@@ -205,11 +216,12 @@ describe("ending the earlier project's session (v0.91.0)", () => {
   });
 
   it("resumes a stored session for THIS project untouched: nothing ended, no line (control)", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-P1");
-    fs.getDoc.mockResolvedValue(storedSession("P1"));
+    storeSession("sess-P1");
+    fs.getDocFromServer.mockResolvedValue(storedSession("P1"));
 
-    const { result } = await start();
+    const { result, ok } = await start();
 
+    expect(ok).toBe(true);
     expect(teardownMock.endEarlierAiSession).not.toHaveBeenCalled();
     expect(lockMock.queryLockedNames).not.toHaveBeenCalled();
     expect(result.current.sessionState.notice).toBeNull();
@@ -227,8 +239,8 @@ describe("ending the earlier project's session (v0.91.0)", () => {
 
 describe("the live session's Web Lock and the panel's line (v0.91.0)", () => {
   it("holds the new session's lock while it is live and releases it at Disconnect", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-P2");
-    fs.getDoc.mockResolvedValue(storedSession("P2"));
+    storeSession("sess-P2");
+    fs.getDocFromServer.mockResolvedValue(storedSession("P2"));
 
     const { result } = await start();
     const live = result.current.sessionState.sessionId;
@@ -250,8 +262,8 @@ describe("the live session's Web Lock and the panel's line (v0.91.0)", () => {
   });
 
   it("clearNotice forgets the line (the panel closed) and leaves the session live", async () => {
-    localStorage.setItem(AI_SESSION_ID_KEY, "sess-P2");
-    fs.getDoc.mockResolvedValue(storedSession("P2"));
+    storeSession("sess-P2");
+    fs.getDocFromServer.mockResolvedValue(storedSession("P2"));
 
     const { result } = await start();
     expect(result.current.sessionState.notice).toBe(ENDED);
