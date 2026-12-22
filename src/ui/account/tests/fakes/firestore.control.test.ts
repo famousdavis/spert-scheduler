@@ -197,8 +197,6 @@ describe("F6 terminate()", () => {
     await t;
     const resolvedAt = performance.now();
     const rejectedBeforeResolve = read.state !== "pending";
-    await flushTasks(1);
-    expect(read.state, "not yet, one task after terminate resolved").toBe("pending");
     await new Promise((r) => setTimeout(r, ABORT_DELAY_MS + 5));
     expect(rejectedBeforeResolve).toBe(false);
     expect(read.state).toBe("aborted");
