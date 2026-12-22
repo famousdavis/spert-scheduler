@@ -4,7 +4,7 @@
 
 ### Internal
 
-- **The reference-only copy of the Firestore rules is back in step with the canonical one.** This project keeps a copy of the suite-wide Firestore security rules. It is never deployed — the canonical file lives in the landing-page project and is released from there — but two tests read it from disk, which is why it has to stay in step.
+- **The reference-only copy of the Firestore rules is back in step with the canonical one.** This project keeps a copy of the suite-wide Firestore security rules. It is never deployed — the canonical file lives in the landing-page project and is released from there — but tests in this project read it from disk, which is why it has to stay in step.
 
 - **What moved is the rule for the project snapshot Connect AI's Read Mode sends.** A snapshot write must match what the apps send: it goes to the session's one current snapshot, the session must exist with Read Mode on, only the fields the apps use are accepted, and it must expire within 8 days. Landing-page 2.16.5 made this change, and it is already live.
 
