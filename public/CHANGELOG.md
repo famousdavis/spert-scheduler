@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.93.4 — 2026-12-22
+
+### Internal
+
+- **The reference-only copy of the Firestore rules is back in step with the canonical one.** This project keeps a copy of the suite-wide Firestore security rules. It is never deployed — the canonical file lives in the landing-page project and is released from there — but tests in this project read it from disk, which is why it has to stay in step.
+
+- **What moved is the rule for a Connect AI session.** A session must name its app, which must be one of the apps the rule lists. The app version it carries must be text of at most 64 characters, the open project's id must be empty or text of at most 1,500 characters, and its two activity times must be real timestamps. Landing-page 2.17.1 made this change, and it is already live.
+
+- **Two code comments about Connect AI sessions were brought up to date.**
+
+- **The copy's deliberate differences from the canonical file are untouched**: its own preamble and three comments.
+
+- **Nothing in this app behaves differently.** No Scheduler screen, calculation or stored value is touched.
+
 ## 0.93.3 — 2026-12-22
 
 ### Changed

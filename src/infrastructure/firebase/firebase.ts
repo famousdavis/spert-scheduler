@@ -147,9 +147,9 @@ export function getTeardownAiSession(): HttpsCallable<
 
 /**
  * AI Connectivity: mint a single-use WORD-NNNN pairing code for an AI session.
- * `sessionId` is the anonymous-session capability token created by the
- * connectivity hook. The user reads the code aloud/pastes it to their AI, which
- * calls `resolve_session_code` on the MCP server.
+ * `sessionId` is the session's document id, made by the connectivity hook and kept
+ * by this browser. The user reads the code aloud/pastes it to their AI, which calls
+ * `resolve_session_code` on the MCP server and gets a separate token of its own.
  */
 export function getGeneratePairingCode(): HttpsCallable<
   { sessionId: string },
