@@ -22,7 +22,7 @@ import type {
   FirestoreError,
   Firestore,
 } from "firebase/firestore";
-import { db, isFirebaseAvailable, getTeardownAiSession } from "@infrastructure/firebase/firebase";
+import { db, isFirebaseAvailable, } from "@infrastructure/firebase/firebase";
 import { sanitizeForFirestore } from "@infrastructure/firebase/firestore-sanitize";
 import { APP_VERSION } from "@app/constants";
 import { useToday } from "@ui/hooks/use-today";
@@ -37,7 +37,6 @@ import {
 } from "@app/api/ai-snapshot-service";
 import {
   AI_SESSION_ID_KEY,
-  AI_SESSION_CREATED_KEY,
   AI_CONSENT_KEY,
   AI_CONSENT_VERSION,
   AI_SESSIONS_COL,
@@ -64,6 +63,14 @@ import {
   storeAiSessionRecord,
   type AiSessionRecord,
 } from "@app/ai-session-record";
+import {
+  dropMissingSession,
+  markSessionEnding,
+  markSessionLive,
+  noteSession,
+  noteStoredSession,
+  openSessionState,
+} from "@app/ai-open-sessions";
 import { registerAiDrain } from "@ui/account/session/ai-drain";
 
 // ── Public types ────────────────────────────────────────────────────────────
@@ -180,10 +187,12 @@ function snapshotDocRef(sessionId: string): DocumentReference {
 async function resolveSessionId(
   storedId: string | null
 ): Promise<ResolvedSession | null> {
-  if (!storedId) return freshSession();
+  // An id that is already being ended is not carried on with.
+  if (!storedId || openSessionState(storedId) === "ending") return freshSession();
   try {
     const snap = await getDocFromServer(doc(currentDb(), AI_SESSIONS_COL, storedId));
     if (!snap.exists()) {
+      dropMissingSession(storedId);
       clearLastSeq(storedId);
       return freshSession();
     }
@@ -214,10 +223,10 @@ async function resolveSessionId(
 /**
  * v0.91.0 (owner's decision D2, 2026-11-29): Connect AI is starting in a different project from the stored
  * session's. End that earlier session on the server, and with it its Read Mode snapshot and queued edits,
- * unless another tab still holds it (`ai-session-lock`), and return the panel's line. Best effort, like
- * Disconnect: the teardown is not awaited, a failure is only logged, and a session that is not ended
- * expires as before. Call it BEFORE the stored id's seq cursor is cleared: the cursor says whether the AI
- * sent changes this browser never applied.
+ * unless another tab still holds it (`ai-session-lock`), and return the panel's line. The teardown is not
+ * awaited; one that fails is tried again later (`endEarlierAiSession`). An ended session's seq cursor is cleared
+ * here, after it said whether the AI sent changes this browser never applied; a session still in use keeps its
+ * cursor, which its own tab reads when its listener starts again.
  */
 async function endEarlierSession(
   earlier: ResolvedSession,
@@ -231,7 +240,10 @@ async function endEarlierSession(
     earlier.browserConnectedAt,
     new Date()
   );
-  if (!inUse) void endEarlierAiSession(earlier.sessionId);
+  if (!inUse) {
+    void endEarlierAiSession(earlier.sessionId);
+    clearLastSeq(earlier.sessionId);
+  }
   const earlierName = earlier.openProductId ? projectName?.(earlier.openProductId) : undefined;
   return earlierSessionNotice(earlierName, openName, inUse, waiting);
 }
@@ -281,6 +293,7 @@ async function createFreshSession(
     });
   } catch (err) {
     console.error("[AI] Session creation failed:", err);
+    markSessionEnding(sessionId); // nothing will use it: the next load makes sure of it
     return false;
   }
   return recordCreatedSession(sessionId);
@@ -342,6 +355,73 @@ async function resumeSession(
     console.error("[AI] Resume reconciliation failed; proceeding:", err);
     return "ok";
   }
+}
+
+/**
+ * Make this the browser's stored session id. The order is what keeps every session named: whatever id is stored now
+ * gets its key (another tab may have stored it a moment ago), then this one gets its own, read back, and only then is
+ * the stored id replaced; the session is created after that. False when the browser did not store the key: nothing is
+ * replaced, and the start stops.
+ */
+function takeStoredId(sessionId: string, consentRead: boolean): boolean {
+  noteStoredSession();
+  if (!noteSession(sessionId)) {
+    console.error("[AI] This browser did not store the new session; Connect AI was not started.");
+    return false;
+  }
+  localStorage.setItem(AI_SESSION_ID_KEY, sessionId);
+  writeConsentLocal(consentRead);
+  return true;
+}
+
+interface StartContext {
+  consentRead: boolean;
+  project: Project;
+  projectName: ((projectId: string) => string | undefined) | undefined;
+  /** The id this tab is starting, each time it changes. */
+  onSessionId: (sessionId: string) => void;
+  /** The last change already applied, before the session's first snapshot is written. */
+  onApplied: (seq: number) => void;
+}
+
+/** Carry on with the resolved session, or create one. Null when the start is given up. */
+async function establishSession(
+  resolved: ResolvedSession,
+  { consentRead, project, projectName, onSessionId, onApplied }: StartContext,
+): Promise<{ sessionId: string; notice: string | null } | null> {
+  let { sessionId, prevConsentRead } = resolved;
+  const take = (id: string): boolean => {
+    if (!takeStoredId(id, consentRead)) return false;
+    sessionId = id;
+    onSessionId(id);
+    return true;
+  };
+  if (!take(sessionId)) return null;
+
+  // AI-4: a stored session may only resume into the project it was opened for.
+  // If it was opened for a different project, recreate instead — otherwise its
+  // queued edits would drain into whatever is open now (the documented "on
+  // resume" path). The fresh-session branch below re-binds openProductId here.
+  // v0.91.0: and the earlier session is ended unless another tab still holds it.
+  let notice: string | null = null;
+  if (prevConsentRead !== null && !storedSessionMatchesProject(resolved.openProductId, project.id)) {
+    notice = await endEarlierSession(resolved, project.name, projectName);
+    if (!take(crypto.randomUUID())) return null;
+    prevConsentRead = null;
+  }
+
+  if (prevConsentRead !== null) {
+    // Resuming a live session (e.g. after a page reload): seed asOfSeq from
+    // the persisted per-session cursor so the first snapshot written doesn't
+    // regress to 0 — the server-side snapshot may already carry the higher
+    // value from before the reload. The fresh/recreate path below re-zeroes.
+    onApplied(getLastSeq(sessionId));
+    const outcome = await resumeSession(sessionId, consentRead, prevConsentRead, project.id);
+    if (outcome === "ok") return { sessionId, notice };
+    if (outcome === "abort" || !take(crypto.randomUUID())) return null;
+  }
+  onApplied(0);
+  return (await createFreshSession(sessionId, consentRead, project.id)) ? { sessionId, notice } : null;
 }
 
 type MutRef<T> = { current: T };
@@ -512,7 +592,8 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
         );
         return;
       }
-      const floor = getLastSeq(sessionId);
+      // The larger of the two: another tab, one on an older build for example, can have cleared the stored cursor.
+      const floor = Math.max(getLastSeq(sessionId), lastAppliedSeqRef.current);
       const toProcess = candidates.filter((o) => o.seq > floor);
       if (!toProcess.length) return;
       // Raw op docs are validated inside applyAiBatch (schemas + unknown_op), so
@@ -555,6 +636,8 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
         snap.exists() && record?.id === sessionId && !isRecordedCreation(record, snap.data()?.createdAt);
       // The document at this id is no longer the one this browser created: end here, and discard it.
       if (replaced) discardAiSession(sessionId);
+      // A cached "not there" is no answer: the session may be live, and its key stays.
+      if (!snap.exists() && snap.metadata?.fromCache === false) dropMissingSession(sessionId);
       if (replaced || !snap.exists()) {
         localTeardown();
         setSessionState({ sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, notice: null });
@@ -649,20 +732,6 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
-  // ── Teardown (with best-effort server cleanup) ─────────────────────────────
-  const teardown = useCallback(async (sessionId: string) => {
-    localTeardown();
-    if (db) {
-      deleteDoc(doc(db, AI_SESSIONS_COL, sessionId, "snapshot", "current")).catch(() => {});
-    }
-    const callable = getTeardownAiSession();
-    if (callable) {
-      callable({ sessionId }).catch((err) =>
-        console.error("[AI] Teardown callable failed — data TTL-expires in 7 days:", err)
-      );
-    }
-  }, [localTeardown]);
-
   // ── Start session ──────────────────────────────────────────────────────────
   const startSession = useCallback(async (consentRead: boolean): Promise<boolean> => {
     if (!db || !isFirebaseAvailable || !project) return false;
@@ -671,51 +740,25 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
     try {
       const resolved = await resolveSessionId(localStorage.getItem(AI_SESSION_ID_KEY));
       if (!resolved) return false;
-      let { sessionId } = resolved;
-      let prevConsentRead = resolved.prevConsentRead;
-      localStorage.setItem(AI_SESSION_ID_KEY, sessionId);
-      writeConsentLocal(consentRead);
-      activeSessionIdRef.current = sessionId;
+      const started = await establishSession(resolved, {
+        consentRead,
+        project,
+        projectName: projectNameRef.current,
+        onSessionId: (id) => {
+          activeSessionIdRef.current = id;
+          recordRef.current = readAiSessionRecord(id);
+        },
+        onApplied: (seq) => { lastAppliedSeqRef.current = seq; },
+      });
+      if (!started) { activeSessionIdRef.current = null; return false; }
+      const { sessionId, notice } = started;
+      // Ended meanwhile (a sign-out in another tab, for example): it does not go live.
+      if (!markSessionLive(sessionId)) {
+        discardAiSession(sessionId);
+        activeSessionIdRef.current = null;
+        return false;
+      }
       recordRef.current = readAiSessionRecord(sessionId);
-
-      // AI-4: a stored session may only resume into the project it was opened for.
-      // If it was opened for a different project, recreate instead — otherwise its
-      // queued edits would drain into whatever is open now (the documented "on
-      // resume" path). The fresh-session branch below re-binds openProductId here.
-      // v0.91.0: and the earlier session is ended unless another tab still holds it.
-      let notice: string | null = null;
-      if (prevConsentRead !== null && !storedSessionMatchesProject(resolved.openProductId, project.id)) {
-        notice = await endEarlierSession(resolved, project.name, projectNameRef.current);
-        clearLastSeq(sessionId);
-        sessionId = crypto.randomUUID();
-        localStorage.setItem(AI_SESSION_ID_KEY, sessionId);
-        writeConsentLocal(consentRead);
-        activeSessionIdRef.current = sessionId;
-        prevConsentRead = null;
-      }
-
-      if (prevConsentRead !== null) {
-        // Resuming a live session (e.g. after a page reload): seed asOfSeq from
-        // the persisted per-session cursor so the first snapshot written doesn't
-        // regress to 0 — the server-side snapshot may already carry the higher
-        // value from before the reload. The fresh/recreate path below re-zeroes.
-        lastAppliedSeqRef.current = getLastSeq(sessionId);
-        const outcome = await resumeSession(sessionId, consentRead, prevConsentRead, project.id);
-        if (outcome === "abort") { activeSessionIdRef.current = null; return false; }
-        if (outcome === "recreate") {
-          sessionId = crypto.randomUUID();
-          localStorage.setItem(AI_SESSION_ID_KEY, sessionId);
-          writeConsentLocal(consentRead);
-          activeSessionIdRef.current = sessionId;
-          prevConsentRead = null;
-        }
-      }
-      if (prevConsentRead === null) {
-        lastAppliedSeqRef.current = 0;
-        const created = await createFreshSession(sessionId, consentRead, project.id);
-        if (!created) { activeSessionIdRef.current = null; return false; }
-        recordRef.current = readAiSessionRecord(sessionId);
-      }
 
       // AI-4: bind this session's op-listener to the current project.
       boundProjectIdRef.current = project.id;
@@ -734,17 +777,21 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
   }, [project, resubscribeOps, resubscribeSession, startHeartbeat, scheduleSnapshot]);
 
   // ── Stop session ───────────────────────────────────────────────────────────
+  // This tab's own session: the live one, or the one its panel still shows after the listeners gave up. Never the
+  // stored id: that can be another tab's session, which goes on.
+  const shownSessionId = sessionState.sessionId;
   const stopSession = useCallback(async () => {
-    const sessionId = activeSessionIdRef.current ?? localStorage.getItem(AI_SESSION_ID_KEY);
+    const sessionId = activeSessionIdRef.current ?? shownSessionId;
+    localTeardown();
     if (sessionId) {
-      clearLastSeq(sessionId);
-      await teardown(sessionId);
+      if (db) deleteDoc(doc(db, AI_SESSIONS_COL, sessionId, "snapshot", "current")).catch(() => {});
+      // Also forgets its record and cursor; an end that fails is tried again at the next load.
+      discardAiSession(sessionId);
+      if (localStorage.getItem(AI_SESSION_ID_KEY) === sessionId) localStorage.removeItem(AI_SESSION_ID_KEY);
     }
-    localStorage.removeItem(AI_SESSION_ID_KEY);
-    localStorage.removeItem(AI_SESSION_CREATED_KEY);
     localStorage.removeItem(AI_CONSENT_KEY);
     setSessionState({ sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, notice: null });
-  }, [teardown]);
+  }, [localTeardown, shownSessionId]);
 
   // v0.91.0: the panel closed, so its one line about the earlier session is no longer shown.
   const clearNotice = useCallback(() => {

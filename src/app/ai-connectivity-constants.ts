@@ -39,8 +39,9 @@ export const SCHEDULER_APP_ID = "scheduler";
  * When sign-out cannot reach the server to end the Connect AI session (e.g.
  * offline), the session id is parked here so the teardown can be retried on the
  * next load / when the browser is back online, and so the user can be told the
- * AI may still have access until then. Holds the session id string.
- * Scheduler-namespaced, like the keys above.
+ * AI may still have access until then. Holds one session id string, whatever the
+ * number of sessions still to be ended: it shows the banner, and every id has its
+ * own `AI_OPEN_PREFIX` key. Scheduler-namespaced, like the keys above.
  */
 export const AI_TEARDOWN_PENDING_KEY = "spert_scheduler_ai_teardown_pending";
 
@@ -52,22 +53,33 @@ export const AI_TEARDOWN_PENDING_KEY = "spert_scheduler_ai_teardown_pending";
 export const AI_END_LIST_KEY = "spert_scheduler_ai_end_pending";
 
 /**
+ * One key for each Connect AI session of this browser that is not known to have ended: this prefix + the session id, its
+ * value `starting`, `open` or `ending` (`ai-open-sessions.ts`). Signing out in any tab ends every session named here.
+ * `clearAiConnectivityKeys` leaves these keys alone: each goes when the server has confirmed the end.
+ */
+export const AI_OPEN_PREFIX = "spert_scheduler_ai_open:";
+
+/**
  * AI-2 (v0.79.x audit): remove every Connect-AI localStorage key — the session id, the stored
  * consent, the record of the session this browser created, and every per-session op cursor
- * (`AI_LAST_SEQ_PREFIX` + sessionId) — but not the silent list (`AI_END_LIST_KEY`). Called on sign-out
+ * (`AI_LAST_SEQ_PREFIX` + sessionId) — but not what names a session still to be ended: the silent list
+ * (`AI_END_LIST_KEY`) and the per-session keys (`AI_OPEN_PREFIX`). Called on sign-out
  * and on a change of user so the next person on a shared browser cannot inherit the previous user's
  * AI session or skip the consent window. These keys are NOT namespaced (an AI session can exist even
  * in local mode — creation needs no sign-in), so they are cleared regardless of the active namespace.
  * Wrapped in try/catch because localStorage can throw in private/blocked contexts. Does not touch the
- * server session doc — it TTL-expires, or Disconnect tears it down.
+ * server session doc: `ai-session-teardown.ts` ends that. `clearsCursorOf` narrows the cursors removed, for the one
+ * caller that ends a single session and leaves the other tabs' running.
  */
-export function clearAiConnectivityKeys(): void {
+export function clearAiConnectivityKeys(clearsCursorOf: (sessionId: string) => boolean = () => true): void {
   try {
     localStorage.removeItem(AI_SESSION_ID_KEY);
     localStorage.removeItem(AI_CONSENT_KEY);
     localStorage.removeItem(AI_SESSION_CREATED_KEY);
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith(AI_LAST_SEQ_PREFIX)) localStorage.removeItem(key);
+      if (key.startsWith(AI_LAST_SEQ_PREFIX) && clearsCursorOf(key.slice(AI_LAST_SEQ_PREFIX.length))) {
+        localStorage.removeItem(key);
+      }
     }
   } catch {
     // localStorage unavailable (private mode / blocked) — nothing to clear.

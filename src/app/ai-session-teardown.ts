@@ -8,29 +8,33 @@ import {
   AI_END_LIST_KEY,
   AI_LAST_SEQ_PREFIX,
   AI_SESSIONS_COL,
-  AI_SESSION_ID_KEY,
   AI_TEARDOWN_PENDING_KEY,
   clearAiConnectivityKeys,
 } from "@app/ai-connectivity-constants";
 import { dropAiSessionRecord } from "@app/ai-session-record";
+import {
+  dropSession,
+  markSessionEnding,
+  noteStoredSession,
+  openSessionIds,
+  openSessionState,
+  type OpenSessionState,
+} from "@app/ai-open-sessions";
 
 /**
- * End a Connect AI session at sign-out, OUTSIDE React (mirrors SPERT Story Map's
- * `aiSessionTeardown.ts`).
+ * End Connect AI sessions OUTSIDE React (mirrors SPERT Story Map's `aiSessionTeardown.ts`).
  *
- * `use-ai-connectivity`'s `stopSession` already does this, but that hook is
- * mounted only on the project page. Sign-out is driven from StorageProvider
- * (the registered sign-out cleanup, which runs for the explicit sign-out AND the
- * `onAuthStateChanged(null)` path; and the WI-113 change-of-user path), where the
- * hook is not available. So the teardown lives here as a plain module function
- * that reads the session id from localStorage, and those call sites invoke it in
- * place of the local-only `clearAiConnectivityKeys`.
+ * `use-ai-connectivity` is mounted only on the project page, and a sign-out is driven from the account session
+ * (`src/ui/account/session/`: `steps.ts` for every sign-out and change of person, `controller.ts` for a sign-in while
+ * this browser's own projects are on screen, `refused-url.ts`), where the hook is not available. So the teardown lives
+ * here as plain module functions that read localStorage.
  *
- * It mirrors `stopSession` → `teardown`: a LOCAL teardown (forget the session in
- * this browser — AI-2 shared-browser protection, kept whether or not the server
- * call succeeds) plus the server `teardownAiSession` Cloud Function (delete the
- * relay session + its snapshot). Idempotent: with no stored session id it is a
- * no-op that leaves any parked failure marker ALONE.
+ * Signing out ends EVERY session this browser has, whichever tab holds it: each has a key of its own
+ * (`ai-open-sessions.ts`). The local part (forget the stored session, its record, the consent and the cursors: AI-2
+ * shared-browser protection) runs whether or not a server call succeeds. The intent to end a session is stored before
+ * its call, and its key stays until the server has confirmed the end; until then it is tried again at every load and
+ * whenever the browser is back online. (The key of a session that went live also goes when the server answers that the
+ * session is not there.)
  *
  * Connect AI relay sessions are anonymous and browser-scoped; they do not need a
  * signed-in account. Sign-out is one trigger that should end a session — it does
@@ -41,12 +45,12 @@ import { dropAiSessionRecord } from "@app/ai-session-record";
 const TEARDOWN_TIMEOUT_MS = 10_000;
 
 export interface AiSignOutTeardownResult {
-  /** True when a stored session id was found and a server teardown was tried. */
+  /** True when a server teardown was tried, and waited for. */
   attempted: boolean;
   /**
-   * True when the session is fully ended as far as this browser can tell:
-   * either there was nothing to end, or the server call succeeded. False means
-   * the relay session may still be live until its 7-day TTL — a retry is parked.
+   * True when every session waited for has ended as far as this browser can tell:
+   * either there was nothing to end, or each server call succeeded. False means
+   * a relay session may still be live until its 7-day TTL: it is tried again.
    */
   serverOk: boolean;
 }
@@ -66,7 +70,7 @@ function notifyTeardownChanged(): void {
   }
 }
 
-/** The session id parked for a later teardown retry, or null. */
+/** The parked marker: the id of a session a sign-out could not end, or null. The banner shows while there is one. */
 export function getPendingAiTeardownSessionId(): string | null {
   try {
     return localStorage.getItem(AI_TEARDOWN_PENDING_KEY);
@@ -155,17 +159,41 @@ async function runServerTeardown(sessionId: string, cause: string = "Sign-out"):
   }
 }
 
+/** The server confirmed this session's end. The marker, if it names it, goes on to another one still to be ended. */
+function settleMarker(sessionId: string): void {
+  if (getPendingAiTeardownSessionId() !== sessionId) return;
+  const listed = readEndList();
+  const next = openSessionIds().find((id) => id !== sessionId && openSessionState(id) === "ending" && !listed.includes(id));
+  if (next) setPendingAiTeardown(next);
+  else clearPendingAiTeardown();
+}
+
+/**
+ * End one session whose intent to end is stored. `was` is its state before that: a session that was still `starting`
+ * may be created after this end, so its key stays, as `ending`, and the next load ends it once more.
+ */
+async function endMarkedSession(sessionId: string, was: OpenSessionState | null, cause?: string): Promise<boolean> {
+  const ok = await runServerTeardown(sessionId, cause);
+  if (ok) {
+    if (was !== "starting") dropSession(sessionId);
+    settleMarker(sessionId);
+  }
+  return ok;
+}
+
 /**
  * v0.91.0: end the EARLIER project's session when Connect AI starts in another project (owner's decision
- * D2, 2026-11-29). Best effort, as Disconnect is: a failure is only logged, nothing is parked for the
- * sign-out banner to retry (its words are about signing out), and a session that is not ended expires as
- * before, 7 days after its last activity. It touches no local key: the caller replaces the stored id.
+ * D2, 2026-11-29). Nothing is parked for the sign-out banner (its words are about signing out): a failure is
+ * logged, and the session's own key, `ending`, has it tried again at the next load, when the browser is back
+ * online and at a sign-out. The caller replaces the stored id.
  *
  * @param {string} sessionId The earlier session's id.
  * @return {Promise<boolean>} True on a confirmed server teardown.
  */
 export async function endEarlierAiSession(sessionId: string): Promise<boolean> {
-  return runServerTeardown(sessionId, "Starting Connect AI in another project");
+  const was = openSessionState(sessionId);
+  markSessionEnding(sessionId);
+  return endMarkedSession(sessionId, was, "Starting Connect AI in another project");
 }
 
 /** The silent list's ids; empty when there is none or it cannot be read. */
@@ -188,12 +216,12 @@ function writeEndList(ids: string[]): void {
 }
 
 /**
- * End one listed session by the Cloud Function alone: it deletes the snapshot itself, and at a sign-out the Firestore
- * instance is replaced, so a Firestore call here could wait for ever. The id leaves the list only when the call
- * succeeded; otherwise the next retry tries again. Never rejects, and an answer touches the list's own key and nothing
- * else, because it may arrive after the sign-out it was started in.
+ * End one session without anyone waiting for it, by the Cloud Function alone: it deletes the snapshot itself, and at a
+ * sign-out the Firestore instance is replaced, so a Firestore call here could wait for ever. The id leaves the list, and
+ * its key goes, only when the call succeeded; otherwise the next retry tries again. Never rejects, and an answer touches
+ * nothing but what names this session as one to be ended, because it may arrive after the sign-out it was started in.
  */
-async function endListedSession(sessionId: string): Promise<void> {
+async function endUnawaited(sessionId: string): Promise<void> {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   try {
     const callable = getTeardownAiSession();
@@ -204,6 +232,8 @@ async function endListedSession(sessionId: string): Promise<void> {
     await withTimeout(callable({ sessionId }), TEARDOWN_TIMEOUT_MS);
     // Read again: other ids may have been added or ended while the call was out.
     writeEndList(readEndList().filter((id) => id !== sessionId));
+    dropSession(sessionId);
+    settleMarker(sessionId);
   } catch (err) {
     console.warn("[AI] A Connect AI session is still to be ended; it will be tried again:", err);
   }
@@ -211,7 +241,7 @@ async function endListedSession(sessionId: string): Promise<void> {
 
 /** Try every listed session once. Started, never awaited: nothing waits for it and nothing depends on it. */
 function retryEndList(): void {
-  for (const sessionId of readEndList()) void endListedSession(sessionId);
+  for (const sessionId of readEndList()) void endUnawaited(sessionId);
 }
 
 /**
@@ -224,74 +254,95 @@ function retryEndList(): void {
 export function discardAiSession(sessionId: string): void {
   const listed = readEndList();
   if (!listed.includes(sessionId)) writeEndList([...listed, sessionId]);
+  if (openSessionState(sessionId) !== null) markSessionEnding(sessionId);
   dropAiSessionRecord(sessionId);
   try {
     localStorage.removeItem(AI_LAST_SEQ_PREFIX + sessionId);
   } catch {
     // no localStorage
   }
-  void endListedSession(sessionId);
+  void endUnawaited(sessionId);
 }
 
 /**
- * End the Connect AI session as part of sign-out. Always clears the local
- * session keys (AI-2); when a session id was stored, also deletes the server
- * relay session. On a server failure the session id is parked for retry and the
- * result reports `serverOk: false` so the UI can tell the user.
+ * The marker of an older version's tab is all that names its session: give that session its key, so that nothing that
+ * replaces the marker loses it. Returns the parked id, or null.
+ */
+function noteParkedSession(): string | null {
+  const parked = getPendingAiTeardownSessionId();
+  if (parked && openSessionState(parked) === null) markSessionEnding(parked);
+  return parked;
+}
+
+/** End these sessions, all at once, so that however many there are the wait is bounded by one call's limit. */
+async function endSessions(sessionIds: string[], forget: () => void): Promise<AiSignOutTeardownResult> {
+  noteParkedSession(); // an end that fails below puts its own id in the marker
+  const listed = readEndList();
+  const sessions = [...new Set(sessionIds)]
+    .filter((id) => !listed.includes(id))
+    .map((id) => ({ id, was: openSessionState(id), stored: markSessionEnding(id) }));
+
+  // Local teardown ALWAYS (the shared-browser protection), whether or not a server call succeeds, and only after every
+  // id has its key: a page closed at any point from here loses none.
+  forget();
+  retryEndList();
+
+  // One already being ended (another tab's sign-out, or an end that failed) is tried again, and not waited for.
+  for (const { id, was } of sessions) if (was === "ending") void endUnawaited(id);
+  const waited = sessions.filter(({ was }) => was !== "ending");
+
+  // Nothing to end, or no Firebase (so no relay session could have been created). Any parked marker is left ALONE: this
+  // same function running again after a failed end must not erase the warning that end just set.
+  if (waited.length === 0 || !db || !getTeardownAiSession()) return { attempted: false, serverOk: true };
+
+  const ended = await Promise.all(waited.map(({ id, was }) => endMarkedSession(id, was)));
+  // A key that is gone was dropped by another tab, whose own call ended the session: nothing to warn about.
+  const failed = waited.filter(({ id, stored }, i) => !ended[i] && !(stored && openSessionState(id) === null));
+  if (failed.length > 0) setPendingAiTeardown(failed[0]!.id);
+  return { attempted: true, serverOk: failed.length === 0 };
+}
+
+/**
+ * Signing out: end every Connect AI session of this browser, whichever tab holds it, and clear the local session keys
+ * (AI-2). A session that could not be ended keeps its key and is tried again; the marker is parked so the UI can tell
+ * the user, and the result reports `serverOk: false`.
  *
- * It also starts a retry of the silent list (every sign-in and sign-out comes through here), without waiting for it. A
- * stored id that is on that list is left to the list: it is never parked, and the result does not speak of it.
+ * It also starts a retry of the silent list (every sign-in and sign-out comes through here), without waiting for it. An
+ * id that is on that list is left to the list: it is never parked, and the result does not speak of it.
  *
  * @return {Promise<AiSignOutTeardownResult>} What happened.
  */
 export async function endAiSessionForSignOut(): Promise<AiSignOutTeardownResult> {
-  let sessionId: string | null = null;
-  try {
-    sessionId = localStorage.getItem(AI_SESSION_ID_KEY);
-  } catch {
-    // no localStorage
-  }
-
-  // Local teardown ALWAYS (keeps clearAiConnectivityKeys' shared-browser
-  // protection), whether or not the server call succeeds.
-  clearAiConnectivityKeys();
-
-  const listed = sessionId !== null && readEndList().includes(sessionId);
-  retryEndList();
-
-  // Nothing stored, or no Firebase (so no relay session could have been
-  // created): nothing to revoke. Leave any parked marker ALONE — a failed
-  // teardown parks the marker and then clears the session id (above), so this
-  // same function running again with no session id (the registered cleanup
-  // after firebaseSignOut fires onAuthStateChanged(null), or another tab, which
-  // shares localStorage) must not erase the warning it just set.
-  if (!sessionId || listed || !db || !getTeardownAiSession()) {
-    return { attempted: false, serverOk: true };
-  }
-
-  const serverOk = await runServerTeardown(sessionId);
-  if (serverOk) {
-    // Clear only a marker that belongs to the session we actually ended.
-    if (getPendingAiTeardownSessionId() === sessionId) clearPendingAiTeardown();
-  } else {
-    setPendingAiTeardown(sessionId);
-  }
-  return { attempted: true, serverOk };
+  const stored = noteStoredSession();
+  return endSessions(stored ? [stored, ...openSessionIds()] : openSessionIds(), clearAiConnectivityKeys);
 }
 
 /**
- * Retry a parked teardown (next load, or when the browser is back online), and start a retry of the silent list. The
- * result speaks of the parked teardown only.
+ * End only the session this page could carry on with, the one whose id is stored, and forget it and the consent. Nobody
+ * is signing out: the other recorded sessions stay as they are, and stay recorded; the stored one ends even if another
+ * tab has it live.
  *
- * @return {Promise<boolean>} True when nothing is left pending.
+ * @return {Promise<AiSignOutTeardownResult>} What happened.
+ */
+export async function endStoredAiSession(): Promise<AiSignOutTeardownResult> {
+  const stored = noteStoredSession();
+  return endSessions(stored ? [stored] : [], () => clearAiConnectivityKeys((id) => id === stored));
+}
+
+/**
+ * At a load, or when the browser is back online: end every session still to be ended, and start a retry of the silent
+ * list. The result speaks of the parked marker only.
+ *
+ * @return {Promise<boolean>} True when no marker is left.
  */
 export async function retryPendingAiTeardown(): Promise<boolean> {
   retryEndList();
-  const sessionId = getPendingAiTeardownSessionId();
-  if (!sessionId) return true;
-  if (!db || !getTeardownAiSession()) return false;
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
-  const ok = await runServerTeardown(sessionId);
-  if (ok) clearPendingAiTeardown();
-  return ok;
+  const listed = readEndList();
+  const parked = noteParkedSession();
+  const ids = new Set(openSessionIds().filter((id) => openSessionState(id) === "ending" && !listed.includes(id)));
+  if (parked) ids.add(parked);
+  if (ids.size === 0) return true;
+  if (!db || !getTeardownAiSession()) return parked === null;
+  await Promise.all([...ids].map((id) => endMarkedSession(id, "ending", "A later try")));
+  return getPendingAiTeardownSessionId() === null;
 }

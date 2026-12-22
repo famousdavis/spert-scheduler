@@ -118,6 +118,7 @@ describe("no caller keeps a copy of the instance (static guard)", () => {
     "src/infrastructure/firebase/firestore-sharing.ts",
     "src/app/ai-session-teardown.ts",
     "src/app/ai-session-record.ts",
+    "src/app/ai-open-sessions.ts",
     "src/ui/hooks/use-ai-connectivity.ts",
     "src/ui/hooks/ai-connectivity-utils.ts",
   ];
