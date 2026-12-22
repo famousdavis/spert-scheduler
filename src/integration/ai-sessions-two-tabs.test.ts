@@ -414,6 +414,7 @@ describe("an assistant's change is applied once", () => {
     expect(localStorage.getItem(AI_LAST_SEQ_PREFIX + s1)).toBe("2");
     const b = await openTab(P2);
     await b.connect();
+    expect(localStorage.getItem(AI_LAST_SEQ_PREFIX + s1), "a session in use keeps its cursor").toBe("2");
     // The listener fails once; the hook listens again 5 s later, from the stored cursor.
     const [listener] = opListeners.filter((l) => l.sessionId === s1);
     act(() => listener!.error({ code: "unavailable" }));
@@ -458,6 +459,17 @@ describe("a browser that has an older version's keys", () => {
     expect(keyOf("s-old")).toBe("open");
     await a.signOut();
     expect(onRelay()).toEqual([]);
+  });
+
+  it("a stored session that is to be ended is not carried on with: a new one is started", async () => {
+    olderTabStarts("s-old", "P1");
+    localStorage.setItem(AI_OPEN_PREFIX + "s-old", "ending");
+    const a = await openTab(P1);
+    const s1 = await a.connect();
+    expect(s1).not.toBe("s-old");
+    expect(keyOf("s-old")).toBe("ending");
+    await a.load();
+    expect(onRelay()).toEqual([s1]);
   });
 
   it("a sign-out ends a stored session that nobody carried on with", async () => {

@@ -133,6 +133,21 @@ describe("a sign-out", () => {
     expect(openSessionIds()).toEqual([]);
   });
 
+  it("a session given up whose call fails is `ending`, and the next load ends it with one call", async () => {
+    setKey("s1", "open");
+    failFor("s1");
+    discardAiSession("s1");
+    await flush();
+    expect(openSessionState("s1")).toBe("ending");
+    failFor();
+    fake.call.mockClear();
+    expect(await retryPendingAiTeardown()).toBe(true);
+    await flush();
+    expect(calledIds()).toEqual(["s1"]);
+    expect(localStorage.getItem(AI_END_LIST_KEY)).toBeNull();
+    expect(openSessionIds()).toEqual([]);
+  });
+
   it("where the browser refuses the key, the stored session is still ended, and a failure still shows the banner", async () => {
     localStorage.setItem(AI_SESSION_ID_KEY, "s1");
     failFor("s1");
