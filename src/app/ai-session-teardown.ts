@@ -115,7 +115,7 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
  * The authoritative server-side revocation: delete the Read-mode snapshot and
  * call the `teardownAiSession` Cloud Function (which deletes the ops, snapshot
  * and session doc). Returns true only when the Cloud Function succeeded — after
- * that every MCP tool rejects the session id with `session_not_found`.
+ * that every MCP tool rejects the assistant's token with `session_not_found`.
  *
  * @param {string} sessionId The anonymous session id to tear down.
  * @param {string} cause What is ending it, for the failure log (sign-out unless stated).
