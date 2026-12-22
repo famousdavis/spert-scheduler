@@ -5,11 +5,14 @@
 import { doc, deleteDoc } from "firebase/firestore";
 import { db, getTeardownAiSession } from "@infrastructure/firebase/firebase";
 import {
+  AI_END_LIST_KEY,
+  AI_LAST_SEQ_PREFIX,
   AI_SESSIONS_COL,
   AI_SESSION_ID_KEY,
   AI_TEARDOWN_PENDING_KEY,
   clearAiConnectivityKeys,
 } from "@app/ai-connectivity-constants";
+import { dropAiSessionRecord } from "@app/ai-session-record";
 
 /**
  * End a Connect AI session at sign-out, OUTSIDE React (mirrors SPERT Story Map's
@@ -165,11 +168,79 @@ export async function endEarlierAiSession(sessionId: string): Promise<boolean> {
   return runServerTeardown(sessionId, "Starting Connect AI in another project");
 }
 
+/** The silent list's ids; empty when there is none or it cannot be read. */
+function readEndList(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(AI_END_LIST_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeEndList(ids: string[]): void {
+  try {
+    if (ids.length > 0) localStorage.setItem(AI_END_LIST_KEY, JSON.stringify(ids));
+    else localStorage.removeItem(AI_END_LIST_KEY);
+  } catch {
+    // no localStorage
+  }
+}
+
+/**
+ * End one listed session by the Cloud Function alone: it deletes the snapshot itself, and at a sign-out the Firestore
+ * instance is replaced, so a Firestore call here could wait for ever. The id leaves the list only when the call
+ * succeeded; otherwise the next retry tries again. Never rejects, and an answer touches the list's own key and nothing
+ * else, because it may arrive after the sign-out it was started in.
+ */
+async function endListedSession(sessionId: string): Promise<void> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  try {
+    const callable = getTeardownAiSession();
+    if (!callable) return;
+    // A retry can run while a different person is signed in from the one whose browser session listed the id. That is
+    // allowed because `teardownAiSession` never reads who is calling: the session id is all it uses. If the function
+    // ever starts to look at the caller, this call must be reconsidered.
+    await withTimeout(callable({ sessionId }), TEARDOWN_TIMEOUT_MS);
+    // Read again: other ids may have been added or ended while the call was out.
+    writeEndList(readEndList().filter((id) => id !== sessionId));
+  } catch (err) {
+    console.warn("[AI] A Connect AI session is still to be ended; it will be tried again:", err);
+  }
+}
+
+/** Try every listed session once. Started, never awaited: nothing waits for it and nothing depends on it. */
+function retryEndList(): void {
+  for (const sessionId of readEndList()) void endListedSession(sessionId);
+}
+
+/**
+ * Give up a session Connect AI will not carry on with: put it on the silent list, forget its record and its op cursor,
+ * and start its end. Returns at once and shows the user nothing. Listed first, so a page closed at any point after this
+ * still ends it at the next load.
+ *
+ * @param {string} sessionId The session's id.
+ */
+export function discardAiSession(sessionId: string): void {
+  const listed = readEndList();
+  if (!listed.includes(sessionId)) writeEndList([...listed, sessionId]);
+  dropAiSessionRecord(sessionId);
+  try {
+    localStorage.removeItem(AI_LAST_SEQ_PREFIX + sessionId);
+  } catch {
+    // no localStorage
+  }
+  void endListedSession(sessionId);
+}
+
 /**
  * End the Connect AI session as part of sign-out. Always clears the local
  * session keys (AI-2); when a session id was stored, also deletes the server
  * relay session. On a server failure the session id is parked for retry and the
  * result reports `serverOk: false` so the UI can tell the user.
+ *
+ * It also starts a retry of the silent list (every sign-in and sign-out comes through here), without waiting for it. A
+ * stored id that is on that list is left to the list: it is never parked, and the result does not speak of it.
  *
  * @return {Promise<AiSignOutTeardownResult>} What happened.
  */
@@ -185,13 +256,16 @@ export async function endAiSessionForSignOut(): Promise<AiSignOutTeardownResult>
   // protection), whether or not the server call succeeds.
   clearAiConnectivityKeys();
 
+  const listed = sessionId !== null && readEndList().includes(sessionId);
+  retryEndList();
+
   // Nothing stored, or no Firebase (so no relay session could have been
   // created): nothing to revoke. Leave any parked marker ALONE — a failed
   // teardown parks the marker and then clears the session id (above), so this
   // same function running again with no session id (the registered cleanup
   // after firebaseSignOut fires onAuthStateChanged(null), or another tab, which
   // shares localStorage) must not erase the warning it just set.
-  if (!sessionId || !db || !getTeardownAiSession()) {
+  if (!sessionId || listed || !db || !getTeardownAiSession()) {
     return { attempted: false, serverOk: true };
   }
 
@@ -206,11 +280,13 @@ export async function endAiSessionForSignOut(): Promise<AiSignOutTeardownResult>
 }
 
 /**
- * Retry a parked teardown (next load, or when the browser is back online).
+ * Retry a parked teardown (next load, or when the browser is back online), and start a retry of the silent list. The
+ * result speaks of the parked teardown only.
  *
  * @return {Promise<boolean>} True when nothing is left pending.
  */
 export async function retryPendingAiTeardown(): Promise<boolean> {
+  retryEndList();
   const sessionId = getPendingAiTeardownSessionId();
   if (!sessionId) return true;
   if (!db || !getTeardownAiSession()) return false;

@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 
 const fs = vi.hoisted(() => ({
-  getDoc: vi.fn(),
+  getDocFromServer: vi.fn(),
   updateDoc: vi.fn(),
   setDoc: vi.fn(),
   deleteDoc: vi.fn(),
@@ -25,7 +25,7 @@ vi.mock("firebase/firestore", () => ({
   where: vi.fn(() => ({ __where: true })),
   orderBy: vi.fn(() => ({ __order: true })),
   serverTimestamp: vi.fn(() => ({ __ts: true })),
-  getDoc: fs.getDoc,
+  getDocFromServer: fs.getDocFromServer,
   updateDoc: fs.updateDoc,
   setDoc: fs.setDoc,
   deleteDoc: fs.deleteDoc,
@@ -98,7 +98,7 @@ async function deleteThroughTheDrain(consentRead: boolean) {
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
-  fs.getDoc.mockReset();
+  fs.getDocFromServer.mockReset();
   fs.updateDoc.mockReset().mockResolvedValue(undefined);
   fs.setDoc.mockReset().mockResolvedValue(undefined);
   fs.deleteDoc.mockReset().mockResolvedValue(undefined);

@@ -32,6 +32,8 @@ export function AiTeardownBanner() {
 
   const retry = useCallback(async () => {
     if (!getPendingAiTeardownSessionId()) {
+      // Nothing to say here, but the call also retries sessions ended silently (the list in ai-session-teardown).
+      void retryPendingAiTeardown();
       refresh();
       return;
     }

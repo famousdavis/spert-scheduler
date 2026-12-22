@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.93.3 — 2026-12-22
+
+### Changed
+
+- **Connect AI needs a new code once.** The first time you use Connect AI after this update, SPERT® Scheduler starts a new session, so give your AI assistant the new code. After that, it reconnects as before.
+
 ## 0.93.2 — 2026-12-22
 
 ### Internal
