@@ -23,7 +23,7 @@ shared browser:
 - `spert-scheduler:collapsed-sections:{ns}` — collapsed-section memory
 - `spert-scheduler:nager-countries` — cached Nager.Date country list
 - `spert_scheduler_ai_session_id`, `spert_scheduler_ai_session_created`, `spert_scheduler_ai_consent`, `spert_scheduler_ai_last_seq:{sessionId}` — Connect AI: the stored session's id, when the server created it, the consent, and the last change applied from each session. Removed at sign-out
-- `spert_scheduler_ai_open:{sessionId}` — Connect AI: one key for each session of this browser not known to have ended, in any tab, so that signing out ends all of them. Removed when the server confirms the end
+- `spert_scheduler_ai_open:{sessionId}` — Connect AI: one key for each session of this browser not known to have ended, in any tab, so that signing out ends all of them. Removed when the server confirms the end, or answers that a session that had gone live is not there
 - `spert_scheduler_ai_end_pending`, `spert_scheduler_ai_teardown_pending` — Connect AI: ids of sessions still to be ended, tried again at the next load and when the browser is back online
 - `spert_firstRun_seen` — first-run banner dismissal
 - `spert_tos_accepted_version`, `spert_tos_write_pending` — cached ToS acceptance / pending write flag

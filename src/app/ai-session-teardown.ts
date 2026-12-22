@@ -32,8 +32,9 @@ import {
  * Signing out ends EVERY session this browser has, whichever tab holds it: each has a key of its own
  * (`ai-open-sessions.ts`). The local part (forget the stored session, its record, the consent and the cursors: AI-2
  * shared-browser protection) runs whether or not a server call succeeds. The intent to end a session is stored before
- * its call, and its key goes only when the server has confirmed the end; until then it is tried again at every load and
- * whenever the browser is back online.
+ * its call, and its key stays until the server has confirmed the end; until then it is tried again at every load and
+ * whenever the browser is back online. (The key of a session that went live also goes when the server answers that the
+ * session is not there.)
  *
  * Connect AI relay sessions are anonymous and browser-scoped; they do not need a
  * signed-in account. Sign-out is one trigger that should end a session — it does
@@ -263,8 +264,19 @@ export function discardAiSession(sessionId: string): void {
   void endUnawaited(sessionId);
 }
 
+/**
+ * The marker of an older version's tab is all that names its session: give that session its key, so that nothing that
+ * replaces the marker loses it. Returns the parked id, or null.
+ */
+function noteParkedSession(): string | null {
+  const parked = getPendingAiTeardownSessionId();
+  if (parked && openSessionState(parked) === null) markSessionEnding(parked);
+  return parked;
+}
+
 /** End these sessions, all at once, so that however many there are the wait is bounded by one call's limit. */
 async function endSessions(sessionIds: string[], forget: () => void): Promise<AiSignOutTeardownResult> {
+  noteParkedSession(); // an end that fails below puts its own id in the marker
   const listed = readEndList();
   const sessions = [...new Set(sessionIds)]
     .filter((id) => !listed.includes(id))
@@ -326,9 +338,7 @@ export async function endStoredAiSession(): Promise<AiSignOutTeardownResult> {
 export async function retryPendingAiTeardown(): Promise<boolean> {
   retryEndList();
   const listed = readEndList();
-  const parked = getPendingAiTeardownSessionId();
-  // A marker from before v0.93.5 is the only thing that names its session: give it its key.
-  if (parked && openSessionState(parked) === null) markSessionEnding(parked);
+  const parked = noteParkedSession();
   const ids = new Set(openSessionIds().filter((id) => openSessionState(id) === "ending" && !listed.includes(id)));
   if (parked) ids.add(parked);
   if (ids.size === 0) return true;

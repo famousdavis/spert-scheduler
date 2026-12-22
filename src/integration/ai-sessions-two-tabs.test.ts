@@ -521,6 +521,51 @@ describe("a browser that has an older version's keys", () => {
     expect(endedIds()).toContain(s1);
     expect(onRelay()).toEqual([]);
   });
+
+  it("an older tab's failed sign-out parked its id, and this version's sign-out fails too: both stay named", async () => {
+    const a = await openTab(P1);
+    await a.connect();
+    olderTabStarts("s-older-tab", "P2");
+    teardownCall.mockRejectedValue(new Error("unavailable"));
+    for (const key of [AI_SESSION_ID_KEY, AI_SESSION_CREATED_KEY, AI_CONSENT_KEY]) localStorage.removeItem(key);
+    localStorage.setItem(AI_TEARDOWN_PENDING_KEY, "s-older-tab");
+    fakeAuth.report(null);
+    await settle();
+    expect(unnamed()).toEqual([]);
+    teardownCall.mockImplementation(async ({ sessionId }) => deleteTree(sessionId));
+    a.close();
+    await (await openTab(P1)).load();
+    expect(onRelay()).toEqual([]);
+  });
+
+  it("an older tab stores its id while the stored session is being read, and that one is refused", async () => {
+    olderTabStarts("s-old", "P1");
+    localStorage.removeItem(AI_SESSION_CREATED_KEY);
+    const a = await openTab(P1);
+    const read = relayFirestore.getDocFromServer;
+    vi.spyOn(relayFirestore, "getDocFromServer").mockImplementationOnce(async (ref) => {
+      const snap = await read(ref);
+      olderTabStarts("s-older-tab", "P2");
+      return snap;
+    });
+    expect(await a.tryConnect()).toBe(true);
+    expect(keyOf("s-older-tab")).toBe("starting");
+    expect(unnamed()).toEqual([]);
+  });
+
+  it("an older tab stores its id while a resume is refused by the server", async () => {
+    olderTabStarts("s-old", "P1");
+    const a = await openTab(P1);
+    fakeFirestore.ctl.failCode = "permission-denied";
+    fakeFirestore.ctl.fail = (w) => {
+      if (w.path !== `${COL}/s-old`) return false;
+      olderTabStarts("s-older-tab", "P2");
+      return true;
+    };
+    expect(await a.tryConnect()).toBe(true);
+    expect(keyOf("s-older-tab")).toBe("starting");
+    expect(unnamed()).toEqual([]);
+  });
 });
 
 describe("a session that is still being created", () => {
