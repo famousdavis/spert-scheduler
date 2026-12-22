@@ -4,10 +4,11 @@
 
 /*
  * E2 (Step 1d §7.2; Step 1c §3.9's emulator cases; BUILD-PLAN §1.7, §1.9): the settings document's writes against the
- * rules, on the Firestore emulator under this repository's `firestore.rules` mirror (whose rule body equals landing
- * `642f434`'s canonical, `projectOrder` included). Every write is the driver's own (`firestore-settings.ts`), made as the
- * signed-in synthetic user; the stored document is read back with the rules bypassed. v0.92.x's write is replayed as
- * `7e7de54`'s `savePreferences` made it: `setDoc(ref, sanitizeForFirestore(prefs))`, a whole document, no merge.
+ * rules, on the Firestore emulator under this repository's `firestore.rules` mirror (whose `spertscheduler_settings`
+ * rule equals landing `642f434`'s canonical, `projectOrder` included). Every write is the driver's own
+ * (`firestore-settings.ts`), made as the signed-in synthetic user; the stored document is read back with the rules
+ * bypassed. v0.92.x's write is replayed as `7e7de54`'s `savePreferences` made it:
+ * `setDoc(ref, sanitizeForFirestore(prefs))`, a whole document, no merge.
  *
  * Falsifiers (each run once; recorded in the WP7 report):
  * - E2-F1 (1, 2, 3): the mirror's `spertscheduler_settings` allowlist without `'projectOrder'` → 1, 2 and 3 go red
