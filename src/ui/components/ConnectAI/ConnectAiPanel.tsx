@@ -8,7 +8,12 @@ import { getGeneratePairingCode } from "@infrastructure/firebase/firebase";
 import { buildCopyPrompt } from "./copyPrompt";
 import { AiActivityFeed, type AiFeedItem } from "./AiActivityFeed";
 import type { AiSessionState } from "@ui/hooks/use-ai-connectivity";
+import { focusConnectAiButton } from "@ui/hooks/use-connect-ai-nav";
+import { useToday } from "@ui/hooks/use-today";
+import { codeUsedSentence } from "./code-used-line";
+import { CONNECT_AI_SETUP_URL } from "@app/ai-connectivity-constants";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { NewTab } from "../NewTab";
 
 /**
  * WI-111: what Disconnect does, said before it does it. Every clause was checked against what the
@@ -25,13 +30,15 @@ const DISCONNECT_CONSEQUENCES =
   "The AI will no longer be able to change this project, and the Recent AI activity list will be cleared. To use an AI again, press Connect AI to start a new session.";
 
 /**
- * WI-170: Copy Code and Copy Prompt, one width, wide enough for "Copy Prompt", so that "Copied!", which
- * is narrower than either label, moves neither button. A whole static string, for the Tailwind scanner.
- * The label sets its own colour: the panel is portaled to `body`, which sets none, so a label that
- * inherits is black, on dark grey in the dark theme.
+ * WI-170: each copy button has a width of its own (v0.94.0), wide enough for its longest label, so that "Copied",
+ * which is narrower than either label, moves neither button. Whole static strings, for the Tailwind scanner. Each
+ * label sets its own colour: the panel is portaled to `body`, which sets none, so a label that inherits is black, on
+ * dark grey in the dark theme.
  */
-const COPY_BUTTON_CLASS =
-  "w-24 whitespace-nowrap px-2 py-1 text-xs text-gray-900 dark:text-gray-100 rounded-md bg-gray-100 hover:bg-gray-200 disabled:opacity-40 dark:bg-gray-700 dark:hover:bg-gray-600";
+const COPY_CODE_CLASS =
+  "w-26 whitespace-nowrap px-3 py-1.5 text-sm rounded-md border border-gray-300 text-gray-900 hover:bg-gray-50 disabled:opacity-40 dark:border-gray-600 dark:text-gray-100 dark:hover:bg-gray-700";
+const COPY_PROMPT_CLASS =
+  "w-48 whitespace-nowrap px-3 py-1.5 text-sm font-medium rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40";
 
 /**
  * Close (X) icon — the Share window's (ShareProjectModal), copied as it is. ⚠️ That file says to
@@ -85,6 +92,8 @@ export function ConnectAiPanel({
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const sessionId = sessionState.sessionId;
+  const today = useToday();
+  const { codeUsed } = sessionState;
 
   const fetchCode = useCallback(async () => {
     const callable = getGeneratePairingCode();
@@ -154,7 +163,14 @@ export function ConnectAiPanel({
     <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/40 z-50" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6 w-full max-w-md z-50">
+        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6 w-full max-w-md z-50"
+          // v0.94.0: however the panel closes, focus goes to Connect AI in the navigation row. The panel has no
+          // trigger, so Radix by itself would put it nowhere.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            focusConnectAiButton();
+          }}
+        >
           <div className="flex items-start justify-between gap-4">
             <Dialog.Title className="text-lg font-semibold text-gray-900 dark:text-gray-100">
               AI session active
@@ -191,16 +207,16 @@ export function ConnectAiPanel({
                   <button
                     onClick={() => copy("code")}
                     disabled={!codeReady}
-                    className={COPY_BUTTON_CLASS}
+                    className={COPY_CODE_CLASS}
                   >
-                    {copied === "code" ? "Copied!" : "Copy Code"}
+                    {copied === "code" ? "Copied" : "Copy code"}
                   </button>
                   <button
                     onClick={() => copy("prompt")}
                     disabled={!codeReady}
-                    className={COPY_BUTTON_CLASS}
+                    className={COPY_PROMPT_CLASS}
                   >
-                    {copied === "prompt" ? "Copied!" : "Copy Prompt"}
+                    {copied === "prompt" ? "Copied" : "Copy prompt for your AI"}
                   </button>
                 </div>
               </div>
@@ -221,6 +237,15 @@ export function ConnectAiPanel({
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                 {codeLoading ? "Generating code…" : "Valid 15 min · refreshes automatically"}
               </p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                First time with this AI? See the{" "}
+                <NewTab
+                  href={CONNECT_AI_SETUP_URL}
+                  className="whitespace-nowrap text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  Connect AI setup page
+                </NewTab>
+              </p>
             </div>
 
             <p className="text-gray-600 dark:text-gray-300">
@@ -231,11 +256,21 @@ export function ConnectAiPanel({
               ⚠ Don&rsquo;t switch projects while the AI is building.
             </p>
 
-            <div className="flex items-center gap-2 text-xs">
-              <span className={`w-2 h-2 rounded-full ${sessionState.aiConnected ? "bg-blue-500 animate-pulse" : "bg-gray-300 dark:bg-gray-600"}`} />
-              <span className="text-gray-600 dark:text-gray-300">
-                {sessionState.aiConnected ? "AI connected" : "Waiting for AI…"}
-              </span>
+            <div>
+              <div className="flex items-center gap-2 text-xs">
+                <span className={`w-2 h-2 rounded-full ${sessionState.aiConnected ? "bg-blue-500 animate-pulse" : "bg-gray-300 dark:bg-gray-600"}`} />
+                <span className="text-gray-600 dark:text-gray-300">
+                  {sessionState.aiConnected ? "AI connected" : "Waiting for AI…"}
+                </span>
+              </div>
+              {/* v0.94.0: that the code was used, and when. The status element is always there, so a use is announced,
+                  and as tall as the sentence's two lines, so its coming moves nothing: the panel is centred, and a
+                  taller one would carry the copy buttons up. */}
+              <div role="status" className="min-h-11 pt-1">
+                {codeUsed && (
+                  <p className="text-gray-600 dark:text-gray-300">{codeUsedSentence(codeUsed, today)}</p>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-700">
@@ -257,13 +292,21 @@ export function ConnectAiPanel({
               <AiActivityFeed items={feedItems} />
             </div>
 
-            <div className="pt-2">
+            <div className="flex items-center justify-between pt-2">
               <button
                 onClick={() => setConfirmingDisconnect(true)}
                 disabled={disconnecting}
-                className="w-full px-3 py-2 text-sm font-medium rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                className="px-3 py-1.5 text-sm rounded-md border border-gray-300 text-red-600 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-600 dark:text-red-400 dark:hover:bg-gray-700"
               >
                 {disconnecting ? "Disconnecting…" : "Disconnect"}
+              </button>
+              {/* v0.94.0: Done closes the panel; the session stays. */}
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-1.5 text-sm rounded-md border border-gray-300 text-gray-900 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-100 dark:hover:bg-gray-700"
+              >
+                Done
               </button>
             </div>
           </div>

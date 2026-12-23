@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 /**
- * WI-174 (v0.87.0): a project's page links to its own calendar, between Connect AI and Print, and the link lands
+ * WI-174 (v0.87.0): a project's page links to its own calendar, the first of the title row's actions (Connect AI left the row in v0.94.0), and the link lands
  * on the Calendar page with that project's row open, in view and focused. The journey runs through the real
  * router, the real project page and the real Calendar page.
  *
@@ -41,7 +41,7 @@ vi.mock("@ui/hooks/use-simulation", () => ({
     cancel: vi.fn(),
   }),
 }));
-// Connect AI shows only where Firebase is configured, as in production; the title row is the subject here.
+// Firebase configured, as in production; the title row is the subject here.
 vi.mock("@infrastructure/firebase/firebase", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@infrastructure/firebase/firebase")>()),
   isFirebaseAvailable: true,
@@ -102,12 +102,11 @@ describe("WI-174: a project's Calendar link (D7)", () => {
     expect(calendarLink()).toHaveAttribute("href", `/calendar?project=${encodeURIComponent(p.id)}`);
   });
 
-  it("sits between Connect AI and Print", () => {
+  it("comes first in the toolbar, immediately before Print", () => {
     renderProjectPage(project(OSSORY));
-    const connect = screen.getByRole("button", { name: "Connect an AI assistant" });
-    const print = screen.getByRole("button", { name: "Print project report" });
-    expect(connect.compareDocumentPosition(calendarLink()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(calendarLink().compareDocumentPosition(print) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(calendarLink().parentElement).toHaveAttribute("data-sf", "toolbar");
+    expect(calendarLink().previousElementSibling).toBeNull();
+    expect(calendarLink().nextElementSibling).toBe(screen.getByRole("button", { name: "Print project report" }));
   });
 
   it("an archived project's page has no link, since the Calendar page does not list archived projects", () => {
@@ -134,10 +133,9 @@ describe("WI-174: a project's Calendar link (D7)", () => {
     expect(screen.getByRole("button", { name: /^Company Holidays,/ })).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("Connect AI, Calendar and Print each keep to one line, so a long name is cut short instead (ruling 4)", () => {
+  it("Calendar and Print each keep to one line, so a long name is cut short instead (ruling 4)", () => {
     const name = "A project name of fifty-nine characters, as measured in R40";
     renderProjectPage(project(name));
-    expect(screen.getByRole("button", { name: "Connect an AI assistant" })).toHaveClass("sf-btn");
     expect(calendarLink()).toHaveClass("sf-btn");
     expect(screen.getByRole("button", { name: "Print project report" })).toHaveClass("sf-btn");
     const heading = screen.getAllByRole("heading", { level: 1 })[0]!;

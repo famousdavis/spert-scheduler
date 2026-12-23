@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.94.0 — 2026-12-22
+
+### Added
+
+- The Connect AI panel now tells you when an AI assistant has used your code.
+
+- The Connect AI panel now links to the Connect AI setup page, for the first time you use an AI assistant.
+
+- The Connect AI panel has a Done button. It closes the panel, and your AI session goes on.
+
+### Changed
+
+- Connect AI is now in the navigation row, to the left of Settings, on every page. Open a project to use it. During a session it says "AI", with a dot beside it.
+
+- The copy buttons in the Connect AI panel now say "Copy code" and "Copy prompt for your AI".
+
 ## 0.93.5 — 2026-12-22
 
 ### Changed

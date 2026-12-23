@@ -4,6 +4,7 @@
 
 import { Link, useLocation } from "react-router-dom";
 import { activeNavPath, navSticks } from "@ui/helpers/active-nav";
+import { ConnectAiNavItem } from "./ConnectAI/ConnectAiNavItem";
 
 /** The app's work items, left: the collection first (contract §3, "Navigation zones"). */
 const WORK_ITEMS = [
@@ -34,7 +35,8 @@ function NavItem({ path, label, activePath }: { path: string; label: string; act
 
 /**
  * The frame's navigation row (FRAME26, contract §3, v0.88.0): a full-width 44 px band under the brand row. Two zones:
- * the work items on the left (Projects, Calendar), and Settings · About · Help Center ↗ on the right.
+ * the work items on the left (Projects, Calendar), and Settings · About · Help Center ↗ on the right. Since v0.94.0
+ * Connect AI is the right zone's first item, immediately left of Settings, on every screen (`ConnectAiNavItem`).
  *
  * At most one item is the current page, and inside a project it is Projects (SCH-1, v0.87.4, `activeNavPath`). A
  * route no item leads to (the footer's `/changelog`, a 404) marks none.
@@ -62,6 +64,7 @@ export function AppNav() {
           ))}
         </div>
         <div className="sf-nav-app" data-sf="nav-app">
+          <ConnectAiNavItem />
           {APP_ITEMS.map((item) => (
             <NavItem key={item.path} path={item.path} label={item.label} activePath={activePath} />
           ))}

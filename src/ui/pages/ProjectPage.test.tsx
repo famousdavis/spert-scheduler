@@ -74,6 +74,7 @@ vi.mock("@infrastructure/firebase/firebase", async (importOriginal) => {
 });
 
 import { ProjectPage } from "./ProjectPage";
+import { ConnectAiNavItem } from "@ui/components/ConnectAI/ConnectAiNavItem";
 import { useProjectStore } from "@ui/hooks/use-project-store";
 import { useNotificationStore } from "@ui/hooks/use-notification-store";
 import {
@@ -1127,23 +1128,29 @@ describe("ProjectPage — the Sensitivity panel gets the scenario's mode and the
 // -- Connect AI gating --------------------------------------------------------
 
 describe("ProjectPage — Connect AI entry point", () => {
+  // v0.94.0: the control is in the navigation row, which this page tells what to show; both are rendered here.
+  function renderWithRow(project: Project) {
+    render(<ConnectAiNavItem />);
+    return renderPage(project);
+  }
+
   it("an active session labels the control AI rather than Connect AI", () => {
     aiHook.sessionState = { sessionActive: true, aiConnected: true };
-    renderPage(makeProject());
+    renderWithRow(makeProject());
     expect(
-      screen.getByRole("button", { name: "AI session active" })
+      screen.getByRole("button", { name: "AI" })
     ).toBeInTheDocument();
   });
 
   it("without Firebase configured, the control is absent entirely (local-only mode)", () => {
     firebaseEnv.available = false;
-    renderPage(makeProject());
+    renderWithRow(makeProject());
 
     expect(
-      screen.queryByRole("button", { name: "Connect an AI assistant" })
+      screen.queryByRole("button", { name: "Connect AI" })
     ).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "AI session active" })
+      screen.queryByRole("button", { name: "AI" })
     ).toBeNull();
     // The page still renders — the gate removes the control, not the project.
     expect(screen.getAllByRole("heading", { level: 1 })[0]).toHaveTextContent(
@@ -1152,10 +1159,10 @@ describe("ProjectPage — Connect AI entry point", () => {
   });
 
   it("with no session, clicking Connect AI opens the consent gate rather than starting one", () => {
-    renderPage(makeProject());
+    renderWithRow(makeProject());
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Connect an AI assistant" })
+      screen.getByRole("button", { name: "Connect AI" })
     );
 
     expect(aiHook.startSession).not.toHaveBeenCalled();
@@ -1171,9 +1178,9 @@ describe("ProjectPage — Connect AI entry point", () => {
     aiHook.startSession.mockClear();
     localStorage.setItem("spert_scheduler_ai_consent", JSON.stringify({ version, write: true, read: true }));
     localStorage.setItem("spert_scheduler_ai_session_id", "session-before");
-    renderPage(makeProject());
+    renderWithRow(makeProject());
 
-    fireEvent.click(screen.getByRole("button", { name: "Connect an AI assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect AI" }));
 
     expect(aiHook.startSession).toHaveBeenCalledTimes(resumes ? 1 : 0);
     expect(screen.queryByRole("dialog") !== null).toBe(!resumes);

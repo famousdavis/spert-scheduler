@@ -18,6 +18,9 @@ export const AI_CONSENT_VERSION = 2;
 /** Suite-wide AI privacy notice (shared across SPERT apps). */
 export const AI_PRIVACY_URL = "https://spertsuite.com/ai-privacy";
 
+/** The Help Center page on adding SPERT Suite to an AI assistant: linked from About and from the Connect AI panel. */
+export const CONNECT_AI_SETUP_URL = "https://spertsuite.com/help/connect-ai";
+
 // localStorage keys — Scheduler-namespaced.
 export const AI_SESSION_ID_KEY = "spert_scheduler_ai_session_id";
 /** `{id, seconds, nanoseconds}`: the session this browser created (`ai-session-record.ts`). */

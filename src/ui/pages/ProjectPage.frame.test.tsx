@@ -6,7 +6,7 @@
  * FRAME26 stage 4 (v0.88.0): a project's page on the SPERT® Suite frame (contract §7, "Inside a project").
  *
  * The project's name is the page's h1, in the frame's heading row, with the full name in its title for when it is cut
- * short; its five actions (Connect AI, Calendar, Print, Undo, Redo) sit flush right in the row's toolbar, each an
+ * short; its four actions (Calendar, Print, Undo, Redo; Connect AI moved to the navigation row in v0.94.0) sit flush right in the row's toolbar, each an
  * `.sf-btn`. The row sits INSIDE the page's root `.space-y-6`, which is a direct child of `main`, beside the printed
  * report: `styles.css`'s print rules reach the report through `#root > * > main > *` and `.space-y-6 > *`, so a row that
  * moved out of that root, or a root that stopped being `main`'s child, would print a blank page 1 or the heading row.
@@ -41,7 +41,7 @@ vi.mock("@ui/hooks/use-simulation", () => ({
     cancel: vi.fn(),
   }),
 }));
-// Connect AI shows only where Firebase is configured, as in production; the title row is the subject here.
+// Firebase configured, as in production, where Connect AI would show if it were still here.
 vi.mock("@infrastructure/firebase/firebase", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@infrastructure/firebase/firebase")>()),
   isFirebaseAvailable: true,
@@ -93,7 +93,7 @@ afterEach(() => {
   setStoreWriteTarget("local");
 });
 
-const ACTIONS = ["Connect an AI assistant", "Calendar for this project", "Print project report", "Undo", "Redo"];
+const ACTIONS = ["Calendar for this project", "Print project report", "Undo", "Redo"];
 
 describe("FRAME26: a project's page on the frame", () => {
   it("the project's name is the heading row's h1, with its full name in the title", () => {
@@ -108,7 +108,7 @@ describe("FRAME26: a project's page on the frame", () => {
     expect(screen.getAllByRole("heading", { level: 1 })[0]).toBe(h1);
   });
 
-  it("its five actions are the row's toolbar, in order, each an .sf-btn", () => {
+  it("its four actions are the row's toolbar, in order, each an .sf-btn", () => {
     const p = project("Ossory Causeway");
     renderAt(`/project/${p.id}`, [p]);
     const toolbar = document.querySelector('[data-sf="headrow"] > [data-sf="toolbar"]')!;

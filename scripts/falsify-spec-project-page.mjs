@@ -5,6 +5,7 @@
 // Falsification spec for ProjectPage.test.tsx (#250) + ScenarioTabs a11y (#251).
 // Converted from the pre-runner bespoke script so it is reproducible.
 const PAGE = new URL("../src/ui/pages/ProjectPage.tsx", import.meta.url).pathname;
+const NAV_ITEM = new URL("../src/ui/components/ConnectAI/ConnectAiNavItem.tsx", import.meta.url).pathname;
 const TABS = new URL("../src/ui/components/ScenarioTabs.tsx", import.meta.url).pathname;
 const TEST = "src/ui/pages/ProjectPage.test.tsx";
 export const testFile = 'src/ui/pages/ProjectPage.test.tsx';
@@ -82,9 +83,9 @@ export const mutations = [
   },
   {
     id: "P12 Connect AI label ignores session state",
-    file: PAGE,
-    find: `              aria-label={sessionState.sessionActive ? "AI session active" : "Connect an AI assistant"}`,
-    replace: `              aria-label={"Connect an AI assistant"}`,
+    file: NAV_ITEM,
+    find: `      {live ? "AI" : "Connect AI"}`,
+    replace: `      {"Connect AI"}`,
     expectFailing: /labels the control AI/,
   },
   {
@@ -96,9 +97,9 @@ export const mutations = [
   },
   {
     id: "P15 Connect AI control no longer gated on isFirebaseAvailable",
-    file: PAGE,
-    find: `          {isFirebaseAvailable && (`,
-    replace: `          {true && (`,
+    file: NAV_ITEM,
+    find: `  if (!isFirebaseAvailable) return null;\n`,
+    replace: ``,
     expectFailing: /without Firebase configured/,
   },
   {

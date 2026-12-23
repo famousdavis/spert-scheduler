@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act, waitFor, within, cleanup } from "@testing-library/react";
 import type { AiSessionState } from "@ui/hooks/use-ai-connectivity";
 import type { AiFeedItem } from "./AiActivityFeed";
@@ -42,6 +42,7 @@ vi.mock("@infrastructure/firebase/firebase", () => ({
 }));
 
 import { ConnectAiPanel } from "./ConnectAiPanel";
+import { codeUsedSentence } from "./code-used-line";
 
 const PANEL_TITLE = "AI session active";
 const QUESTION = "End this AI session?";
@@ -174,7 +175,7 @@ describe("WI-111: Disconnect asks before it ends the AI session", () => {
 });
 
 /**
- * WI-170: the owner, on Copy Code and Copy Prompt: "I'd prefer that the copy code and copy prompt
+ * WI-170: the owner, on the two copy buttons (Copy code and Copy prompt for your AI since v0.94.0): "I'd prefer that the copy code and copy prompt
  * buttons not move around (including when the MCP server is first fetching the session code, as those
  * buttons start by left-aligning to the placeholder asterisks)." They shared one row with the code, so
  * they sat wherever the code ended, and a word of 6 letters or more wrapped the code and their labels.
@@ -188,8 +189,8 @@ describe("WI-170: the Copy buttons stay in one place", () => {
   const ERROR = "Couldn\u2019t generate a code.";
   const VALID_LINE = "Valid 15 min · refreshes automatically";
 
-  const copyCode = () => screen.getByRole("button", { name: "Copy Code" });
-  const copyPrompt = () => screen.getByRole("button", { name: "Copy Prompt" });
+  const copyCode = () => screen.getByRole("button", { name: "Copy code" });
+  const copyPrompt = () => screen.getByRole("button", { name: "Copy prompt for your AI" });
 
   function panel(open = true) {
     return (
@@ -222,12 +223,12 @@ describe("WI-170: the Copy buttons stay in one place", () => {
     await screen.findByText(ERROR);
   }
 
-  it("both buttons sit on the Session code line, at its right, Copy Code first, and not on the code's line", async () => {
+  it("both buttons sit on the Session code line, at its right, Copy code first, and not on the code's line", async () => {
     await renderWithCode();
     const labelLine = screen.getByText("Session code").parentElement as HTMLElement;
     expect(labelLine).toHaveClass("flex", "justify-between");
     expect(labelLine.firstElementChild).toBe(screen.getByText("Session code"));
-    expect(within(labelLine).getAllByRole("button").map((b) => b.textContent)).toEqual(["Copy Code", "Copy Prompt"]);
+    expect(within(labelLine).getAllByRole("button").map((b) => b.textContent)).toEqual(["Copy code", "Copy prompt for your AI"]);
     expect(labelLine).not.toContainElement(screen.getByText(LONGEST_SHOWN));
   });
 
@@ -281,7 +282,7 @@ describe("WI-170: the Copy buttons stay in one place", () => {
     expect(copyPrompt()).toBeDisabled();
   });
 
-  it("both have the same fixed width, Copied! included, and their labels cannot wrap", async () => {
+  it("each keeps its own fixed width, Copied included, and their labels cannot wrap", async () => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: { writeText: () => Promise.resolve() },
@@ -290,24 +291,24 @@ describe("WI-170: the Copy buttons stay in one place", () => {
     const code = copyCode();
     const prompt = copyPrompt();
     const readings = (): string[][] => [widthClasses(code), widthClasses(prompt)];
-    expect(readings()).toEqual([["w-24"], ["w-24"]]);
+    expect(readings()).toEqual([["w-26"], ["w-48"]]);
 
     fireEvent.click(code);
-    await waitFor(() => expect(code).toHaveTextContent("Copied!"));
-    expect(readings()).toEqual([["w-24"], ["w-24"]]);
+    await waitFor(() => expect(code).toHaveTextContent(/^Copied$/));
+    expect(readings()).toEqual([["w-26"], ["w-48"]]);
 
     fireEvent.click(prompt);
-    await waitFor(() => expect(prompt).toHaveTextContent("Copied!"));
-    expect(readings()).toEqual([["w-24"], ["w-24"]]);
+    await waitFor(() => expect(prompt).toHaveTextContent(/^Copied$/));
+    expect(readings()).toEqual([["w-26"], ["w-48"]]);
 
     expect(code).toHaveClass("whitespace-nowrap");
     expect(prompt).toHaveClass("whitespace-nowrap");
   });
 
-  it("both labels set their own colour, dark text in the light theme and light text in the dark theme", async () => {
+  it("both labels set their own colour: dark on light and light on dark for Copy code, white on solid blue for the prompt", async () => {
     await renderWithCode();
-    expect(copyCode()).toHaveClass("text-gray-900", "dark:text-gray-100");
-    expect(copyPrompt()).toHaveClass("text-gray-900", "dark:text-gray-100");
+    expect(copyCode()).toHaveClass("text-gray-900", "dark:text-gray-100", "border");
+    expect(copyPrompt()).toHaveClass("bg-blue-600", "text-white");
   });
 });
 
@@ -320,8 +321,10 @@ describe("ConnectAiPanel — the earlier session's line (v0.91.0)", () => {
 
   it("shows the line as a status, before the session code, when the session state carries one", async () => {
     await renderPanel(sessionState({ notice: LINE }));
-    const status = screen.getByRole("status");
+    const [status, codeStatus] = screen.getAllByRole("status");
     expect(status).toHaveTextContent(LINE);
+    // v0.94.0: the panel's other status element, for the use of the code, is there and empty.
+    expect(codeStatus).toBeEmptyDOMElement();
     const text = document.body.textContent ?? "";
     expect(text.indexOf(LINE)).toBeGreaterThanOrEqual(0);
     expect(text.indexOf(LINE)).toBeLessThan(text.indexOf("Session code"));
@@ -329,6 +332,147 @@ describe("ConnectAiPanel — the earlier session's line (v0.91.0)", () => {
 
   it("shows no line when there is none (control)", async () => {
     await renderPanel();
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+});
+
+// v0.94.0: the panel takes the look of the suite's other Connect AI panels.
+describe("ConnectAiPanel — Done, Disconnect and the setup link (v0.94.0)", () => {
+  it("Done closes the panel, and the AI session stays", async () => {
+    const { onClose, onDisconnect } = await renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onDisconnect).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: QUESTION })).toBeNull();
+  });
+
+  it("Disconnect and Done share the panel's last line, Disconnect at the left in red, Done at the right", async () => {
+    await renderPanel();
+    const done = screen.getByRole("button", { name: "Done" });
+    const line = done.parentElement as HTMLElement;
+    expect(line).toHaveClass("flex", "justify-between");
+    expect([...line.children].map((c) => c.textContent)).toEqual(["Disconnect", "Done"]);
+    expect(line.nextElementSibling).toBeNull();
+    expect(line.firstElementChild).toHaveClass("text-red-600", "dark:text-red-400");
+    expect(line.firstElementChild).not.toHaveClass("w-full");
+  });
+
+  const setupLink = () => screen.getByRole("link", { name: /^Connect AI setup page/ });
+
+  function expectSetupLine() {
+    const link = setupLink();
+    expect(link).toHaveAttribute("href", "https://spertsuite.com/help/connect-ai");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link.textContent).toBe("Connect AI setup page ↗ (opens in a new tab)");
+    expect(link).toHaveClass("whitespace-nowrap");
+    const line = link.parentElement as HTMLElement;
+    expect(line.textContent).toBe("First time with this AI? See the Connect AI setup page ↗ (opens in a new tab)");
+    return line;
+  }
+
+  it("the setup line sits directly under the code's small print, with only the page's name as the link", async () => {
+    await renderPanel();
+    expect(expectSetupLine().previousElementSibling).toHaveTextContent("Valid 15 min · refreshes automatically");
+  });
+
+  it.each([
+    ["while the code loads", () => new Promise<{ data: { code: string } }>(() => {}), "Generating code…"],
+    ["after the code fails", () => Promise.reject(new Error("refused")), "Valid 15 min · refreshes automatically"],
+  ] as const)("the setup line is there %s", async (_when, call, above) => {
+    pairing.call = call;
+    render(
+      <ConnectAiPanel
+        open
+        onClose={() => {}}
+        sessionState={sessionState()}
+        onChangePermissions={() => Promise.resolve(true)}
+        onDisconnect={() => Promise.resolve()}
+        feedItems={[]}
+      />,
+    );
+    if (above.startsWith("Valid")) await screen.findByText(/generate a code/);
+    expect(expectSetupLine().previousElementSibling).toHaveTextContent(above);
+  });
+});
+
+describe("ConnectAiPanel — the code was used (v0.94.0)", () => {
+  const AT = new Date(2026, 11, 22, 12, 41, 0);
+  const ISO = "2026-12-22";
+  const statusLine = () => screen.getByRole("status");
+  const props = {
+    onClose: () => {},
+    onChangePermissions: () => Promise.resolve(true),
+    onDisconnect: () => Promise.resolve(),
+    feedItems: [] as AiFeedItem[],
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: AT, toFake: ["Date", "setTimeout", "clearTimeout"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+  it.each([
+    ["Waiting for AI…", false],
+    ["AI connected", true],
+  ])("the sentence sits directly under the status line (%s), in the panel's body text", async (words, aiConnected) => {
+    render(<ConnectAiPanel open {...props} sessionState={sessionState({ aiConnected, codeUsed: { at: AT } })} />);
+    await settle();
+    expect(statusLine().textContent).toBe(codeUsedSentence({ at: AT }, ISO));
+    expect(statusLine().previousElementSibling).toHaveTextContent(words);
+    expect(statusLine().firstElementChild).toHaveClass("text-gray-600", "dark:text-gray-300");
+    expect(statusLine().firstElementChild!.className).not.toMatch(/text-xs/);
+  });
+
+  it("the status element is there, empty, before any use, and is the same one the sentence appears in", async () => {
+    const { rerender } = render(<ConnectAiPanel open {...props} sessionState={sessionState()} />);
+    await settle();
+    const element = statusLine();
+    expect(element).toBeEmptyDOMElement();
+    rerender(<ConnectAiPanel open {...props} sessionState={sessionState({ codeUsed: { at: AT } })} />);
+    expect(statusLine()).toBe(element);
+    expect(element.textContent).toBe(codeUsedSentence({ at: AT }, ISO));
+  });
+
+  it("the sentence's space, two lines and the gap above them, is there before any use and is the same after it", () => {
+    // jsdom has no layout, so this pins the classes; that nothing moves was measured in Chrome.
+    const { rerender } = render(<ConnectAiPanel open {...props} sessionState={sessionState()} />);
+    const before = statusLine().className;
+    expect(before.split(" ").sort()).toEqual(["min-h-11", "pt-1"]);
+    rerender(<ConnectAiPanel open {...props} sessionState={sessionState({ codeUsed: { at: AT } })} />);
+    expect(statusLine().className).toBe(before);
+    expect(statusLine().firstElementChild!.className).not.toMatch(/\b[mp][tby]?-/);
+  });
+
+  it("with no time known it says so without one", async () => {
+    render(<ConnectAiPanel open {...props} sessionState={sessionState({ codeUsed: { at: null } })} />);
+    await settle();
+    expect(statusLine().textContent).toBe(
+      "An AI assistant has used your code. If you didn't give it the code, press Disconnect.",
+    );
+  });
+
+  it("is still there when the panel is closed and opened again", async () => {
+    const state = sessionState({ codeUsed: { at: AT } });
+    const { rerender } = render(<ConnectAiPanel open {...props} sessionState={state} />);
+    await settle();
+    rerender(<ConnectAiPanel open={false} {...props} sessionState={state} />);
     expect(screen.queryByRole("status")).toBeNull();
+    rerender(<ConnectAiPanel open {...props} sessionState={state} />);
+    await settle();
+    expect(statusLine().textContent).toBe(codeUsedSentence({ at: AT }, ISO));
+  });
+
+  it("gains the date by itself when the day turns while the panel is open", async () => {
+    render(<ConnectAiPanel open {...props} sessionState={sessionState({ codeUsed: { at: AT } })} />);
+    await settle();
+    const before = statusLine().textContent;
+    await act(async () => { await vi.advanceTimersByTimeAsync(12 * 60 * 60 * 1000); });
+    expect(statusLine().textContent).toBe(codeUsedSentence({ at: AT }, "2026-12-23"));
+    expect(statusLine().textContent).not.toBe(before);
   });
 });
