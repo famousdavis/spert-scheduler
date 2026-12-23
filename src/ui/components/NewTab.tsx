@@ -4,7 +4,10 @@
 
 import type { ReactNode } from "react";
 
-/** A link that opens a new tab: "↗" for the eye, "(opens in a new tab)" for screen readers (contract §7 About). */
+/**
+ * A link that opens a new tab: "↗" for the eye, "(opens in a new tab)" for screen readers (contract §7 About). `sr` is
+ * the whole hidden text, its leading space included: an Open PDF link passes its own, which names the guide.
+ */
 export function NewTab({ href, children, className, sr = " (opens in a new tab)" }: {
   href: string;
   children: ReactNode;

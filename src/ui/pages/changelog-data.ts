@@ -13,6 +13,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.94.1",
+    date: "2026-12-22",
+    sections: [
+      {
+        title: "Changed",
+        items: [
+          "With no project open, Connect AI in the navigation row no longer changes color or shows a hand when you point at it.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          'Screen readers now read each guide\'s link on the About page clearly, such as "Open PDF (Quick Reference Guide, opens in a new tab)". Before, it had a stray space and a colon in the middle.',
+          "On the About page, a link's arrow (↗) no longer drops onto a line by itself.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.94.0",
     date: "2026-12-22",
     sections: [
