@@ -68,8 +68,8 @@ import { ActivityEditModal } from "@ui/components/ActivityEditModal";
 import { DependencyEditModal } from "@ui/components/DependencyEditModal";
 import { WarningsPanel } from "@ui/components/WarningsPanel";
 import { ProgressNotesPanel } from "@ui/components/ProgressNotesPanel";
-import { isFirebaseAvailable } from "@infrastructure/firebase/firebase";
 import { useAiConnectivity } from "@ui/hooks/use-ai-connectivity";
+import { useShareConnectAi } from "@ui/hooks/use-connect-ai-nav";
 import { ConnectAiConsentModal } from "@ui/components/ConnectAI/ConnectAiConsentModal";
 import { ConnectAiPanel } from "@ui/components/ConnectAI/ConnectAiPanel";
 import type { AiFeedItem } from "@ui/components/ConnectAI/AiActivityFeed";
@@ -387,6 +387,8 @@ export function ProjectPage() {
       setShowAiConsent(true);
     }
   }, [sessionState.sessionActive, startSession]);
+  // v0.94.0: Connect AI is in the navigation row, outside this page, which tells the row what to show.
+  useShareConnectAi(!!project, sessionState, handleConnectAiClick);
   const handleAiConsentConnect = useCallback(async (consentRead: boolean) => {
     const ok = await startSession(consentRead);
     if (ok) {
@@ -880,8 +882,8 @@ export function ProjectPage() {
   return (
     <div className="space-y-6">
       {/* The frame's heading row (FRAME26, contract §7 "Inside a project", v0.88.0): the project's name is the page's
-          h1, and its five actions sit flush right in the toolbar's geometry (`sf-btn`: 36 px, 14 px / 500, 18 px
-          icons), each keeping its own colours. Connect AI stays here, in the project's toolbar. The row sits INSIDE
+          h1, and its four actions sit flush right in the toolbar's geometry (`sf-btn`: 36 px, 14 px / 500, 18 px
+          icons), each keeping its own colours. Connect AI is in the navigation row (v0.94.0). The row sits INSIDE
           this page's root `space-y-6`, not in `main` directly: the print stylesheet reaches the report through
           `#root > * > main > *` and hides every other `.space-y-6` child, this row included.
           `[overflow-anchor:none]` here and on everything else above the grid (v0.69.0): none of
@@ -893,25 +895,6 @@ export function ProjectPage() {
         title={project.name}
         toolbar={
           <>
-          {isFirebaseAvailable && (
-            <button
-              onClick={handleConnectAiClick}
-              title={sessionState.sessionActive ? "AI session active" : "Connect an AI assistant"}
-              aria-label={sessionState.sessionActive ? "AI session active" : "Connect an AI assistant"}
-              className={`sf-btn px-2 rounded-md no-print transition-colors ${
-                sessionState.sessionActive
-                  ? "text-blue-600 bg-blue-50 dark:text-blue-400 dark:bg-blue-900/20"
-                  : "text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-              }`}
-            >
-              {sessionState.sessionActive && (
-                <span className={`w-1.5 h-1.5 rounded-full ${
-                  sessionState.aiConnected ? "bg-blue-500 animate-pulse" : "bg-gray-400"
-                }`} />
-              )}
-              {sessionState.sessionActive ? "AI" : "Connect AI"}
-            </button>
-          )}
           {!project.archived && (
             <Link
               to={`/calendar?project=${encodeURIComponent(project.id)}`}

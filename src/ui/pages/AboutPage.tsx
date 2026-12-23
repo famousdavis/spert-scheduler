@@ -2,18 +2,17 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { APP_VERSION } from "@app/constants";
-import { AI_PRIVACY_URL } from "@app/ai-connectivity-constants";
+import { AI_PRIVACY_URL, CONNECT_AI_SETUP_URL } from "@app/ai-connectivity-constants";
 import { HeadingRow } from "@ui/components/HeadingRow";
+import { NewTab } from "@ui/components/NewTab";
 import { AboutAccountText } from "@ui/account/components/AboutAccountText";
 import { copyrightYear } from "@ui/helpers/copyright-year";
 
 /** The app's GitHub repository and Help Center address, as the Help Center's list (`help.ts`) gives them. */
 const REPO_URL = "https://github.com/famousdavis/spert-scheduler";
 const HELP_URL = "https://spertsuite.com/help/scheduler";
-const CONNECT_AI_SETUP_URL = "https://spertsuite.com/help/connect-ai";
 const CONNECT_AI_GUIDE = "SPERTScheduler_Connect_AI_Guide.pdf";
 
 /**
@@ -68,22 +67,6 @@ function Title() {
     <>
       SPERT<R /> Scheduler
     </>
-  );
-}
-
-/** A link that opens a new tab: "↗" for the eye, "(opens in a new tab)" for screen readers (contract §7 About). */
-function NewTab({ href, children, className, sr = " (opens in a new tab)" }: {
-  href: string;
-  children: ReactNode;
-  className?: string;
-  sr?: string;
-}) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
-      {children}
-      <span aria-hidden="true"> ↗</span>
-      <span className="sf-sr">{sr}</span>
-    </a>
   );
 }
 

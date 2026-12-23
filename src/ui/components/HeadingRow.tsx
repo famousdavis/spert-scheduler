@@ -9,7 +9,7 @@ interface HeadingRowProps {
   children: ReactNode;
   /** The full text, shown on hover when a long heading is cut short with an ellipsis (contract §7, "Long names"). */
   title?: string;
-  /** The page's own toolbar, flush right on the row: the Dashboard's four buttons, a project's five actions. */
+  /** The page's own toolbar, flush right on the row: the Dashboard's four buttons, a project's four actions. */
   toolbar?: ReactNode;
   /**
    * Extra classes for the row itself. Only the project page passes one, `[overflow-anchor:none]` (v0.69.0): nothing

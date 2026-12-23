@@ -72,6 +72,7 @@ import {
   openSessionState,
 } from "@app/ai-open-sessions";
 import { registerAiDrain } from "@ui/account/session/ai-drain";
+import type { CodeUse } from "@ui/components/ConnectAI/code-used-line";
 
 // ── Public types ────────────────────────────────────────────────────────────
 export interface AiSessionState {
@@ -84,6 +85,11 @@ export interface AiSessionState {
    * (`earlierSessionNotice`), shown until the panel closes or the session ends; null otherwise.
    */
   notice: string | null;
+  /**
+   * v0.94.0: that an AI assistant used this session's code, and when, for the panel's line. It stays until the session
+   * ends or the next use replaces it, whether the panel is open or not; absent or null when no use is known.
+   */
+  codeUsed?: CodeUse | null;
 }
 
 export interface UseAiConnectivityParams {
@@ -134,6 +140,20 @@ function computeAiConnected(data: DocumentData): boolean {
   return !!aiLastSeen && Date.now() - aiLastSeen.getTime() < 90_000;
 }
 
+/** The mark each use of a code leaves on the session's document. Compared in memory only; never logged or stored. */
+function claimMark(data: DocumentData | undefined): string | null {
+  const mark = data?.tokenHash as unknown;
+  return typeof mark === "string" && mark !== "" ? mark : null;
+}
+
+/** True when the document shows a use of the code that `seen` does not know yet; `seen` then holds it. */
+function isNewCodeUse(seen: { current: string | null }, data: DocumentData): boolean {
+  const mark = claimMark(data);
+  if (mark === null || mark === seen.current) return false;
+  seen.current = mark;
+  return true;
+}
+
 function sevenDaysOut(): Date {
   return new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 }
@@ -154,10 +174,19 @@ interface ResolvedSession {
   browserConnectedAt: Date | null;
   /** The relay's op counter for the session; 0 for a fresh id. */
   lastSeq: number;
+  /** v0.94.0: `claimMark` of the document as it was read; null for a fresh id. */
+  claimMark: string | null;
 }
 
 function freshSession(): ResolvedSession {
-  return { sessionId: crypto.randomUUID(), prevConsentRead: null, openProductId: null, browserConnectedAt: null, lastSeq: 0 };
+  return {
+    sessionId: crypto.randomUUID(),
+    prevConsentRead: null,
+    openProductId: null,
+    browserConnectedAt: null,
+    lastSeq: 0,
+    claimMark: null,
+  };
 }
 
 /**
@@ -213,6 +242,7 @@ async function resolveSessionId(
       openProductId: (d.openProductId as string) ?? null,
       browserConnectedAt: (d.browserConnectedAt as { toDate?: () => Date } | undefined)?.toDate?.() ?? null,
       lastSeq: typeof d.lastSeq === "number" ? d.lastSeq : 0,
+      claimMark: claimMark(d),
     };
   } catch (err) {
     console.error("[AI] Session check failed:", err);
@@ -481,6 +511,9 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
   const boundProjectIdRef = useRef<string | null>(null);
   // The live session's record, which its document is compared with; null when its create could not be recorded.
   const recordRef = useRef<AiSessionRecord | null>(null);
+  // v0.94.0: the last use of the code this tab knows of. Set at each start, before the listener, and kept when the
+  // listener reconnects, so a use in between is still seen as new.
+  const claimMarkRef = useRef<string | null>(null);
 
   // Firestore listener + timer handles.
   const opsUnsubRef = useRef<(() => void) | null>(null);
@@ -523,6 +556,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
     activeSessionIdRef.current = null;
     boundProjectIdRef.current = null;
     recordRef.current = null;
+    claimMarkRef.current = null;
     opRetryCountRef.current = 0;
     sessionRetryCountRef.current = 0;
   }, []);
@@ -644,7 +678,10 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
         return;
       }
       sessionRetryCountRef.current = 0;
-      setSessionState((prev) => ({ ...prev, aiConnected: computeAiConnected(snap.data()!) }));
+      const data = snap.data()!;
+      const aiConnected = computeAiConnected(data);
+      const codeUse = isNewCodeUse(claimMarkRef, data) ? { codeUsed: { at: new Date() } } : {};
+      setSessionState((prev) => ({ ...prev, aiConnected, ...codeUse }));
     };
     const onError = (err: FirestoreError) => {
       console.error("[AI] Session listener error:", err);
@@ -759,6 +796,10 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
         return false;
       }
       recordRef.current = readAiSessionRecord(sessionId);
+      // v0.94.0: a session carried on with may have had its code used before this tab was listening: said without a
+      // time. Taken from the server read above, never from the listener's first snapshot, which cannot tell the two.
+      claimMarkRef.current = sessionId === resolved.sessionId ? resolved.claimMark : null;
+      const codeUsed = claimMarkRef.current ? { at: null } : null;
 
       // AI-4: bind this session's op-listener to the current project.
       boundProjectIdRef.current = project.id;
@@ -768,7 +809,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
       // v0.91.0: hold this session's Web Lock while it is live here; localTeardown releases it.
       releaseLockRef.current?.();
       releaseLockRef.current = holdSessionLock(sessionId);
-      setSessionState({ sessionActive: true, aiConnected: false, consentRead, sessionId, notice });
+      setSessionState({ sessionActive: true, aiConnected: false, consentRead, sessionId, notice, codeUsed });
       if (consentRead) scheduleSnapshot();
       return true;
     } finally {

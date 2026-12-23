@@ -69,11 +69,11 @@ const T_AT_WORK =
 const T_SECTION = "keeps Company Holidays as a section heading beneath it";
 // ProjectPage.calendar-link.test.tsx
 const L_NAMED = "shows the word Calendar, is named for this project, and goes to that project's row";
-const L_PLACE = "sits between Connect AI and Print";
+const L_PLACE = "comes first in the toolbar, immediately before Print";
 const L_ARCHIVED = "an archived project's page has no link, since the Calendar page does not list archived projects";
 const L_JOURNEY =
   "following it opens the Calendar page with that project's row open, in view and focused, and the others closed";
-const L_NOWRAP = "Connect AI, Calendar and Print each keep to one line, so a long name is cut short instead (ruling 4)";
+const L_NOWRAP = "Calendar and Print each keep to one line, so a long name is cut short instead (ruling 4)";
 // Layout.title.test.tsx
 const H_NAME = "the link's accessible name: the words with their space, and nothing else (ruling 11; contract §3)";
 const H_ONE = "the words are ONE inline element in the link, so no text run is a flex item of its own (H1)";
@@ -89,7 +89,8 @@ const U_UNION = "overrideChipDates: the two lists merged, a date in both counted
 const U_IN_EFFECT =
   "notInEffectCount: a converted day a company or project holiday falls on is not in effect; a forced one over a company holiday is";
 
-// Since v0.88.0 the three actions keep to one line by the frame's `.sf-btn` (`white-space: nowrap`).
+// R4b (Connect AI) went in v0.94.0, when Connect AI left the toolbar for the navigation row.
+// Since v0.88.0 the actions keep to one line by the frame's `.sf-btn` (`white-space: nowrap`).
 const PRINT_CLASS =
   'className="sf-btn px-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 no-print"';
 const PRINT_CLASS_BEFORE =
@@ -136,13 +137,6 @@ export const mutations = [
     file: PROJECT,
     find: `${PRINT_CLASS}\n              title="This project's holidays and converted work days"`,
     replace: `${PRINT_CLASS_BEFORE}\n              title="This project's holidays and converted work days"`,
-    expectFailing: only(L_NOWRAP),
-  },
-  {
-    id: "R4b ruling 4: Connect AI may wrap [expect 1]",
-    file: PROJECT,
-    find: "className={`sf-btn px-2 rounded-md no-print transition-colors ${",
-    replace: "className={`px-2 rounded-md no-print transition-colors ${",
     expectFailing: only(L_NOWRAP),
   },
   {
