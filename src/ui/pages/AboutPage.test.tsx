@@ -149,8 +149,9 @@ describe("AboutPage (FRAME26 pass 3)", () => {
       expect(open).toHaveAttribute("rel", "noopener noreferrer");
       expect(words(open)).toBe("Open PDF ↗");
       expect(open.querySelector('[aria-hidden="true"]')).toHaveTextContent("↗");
-      expect(open.querySelector(".sf-sr")!.textContent).toBe(`: ${title} (opens in a new tab)`);
-      expect(open).toHaveAccessibleName(`Open PDF: ${title} (opens in a new tab)`);
+      // The whole hidden text, its leading space included (contract §7 About). The name is not asserted here: jsdom drops
+      // that space, and frame-check holds the name as Chrome computes it.
+      expect(open.querySelector(".sf-sr")!.textContent).toBe(` (${title}, opens in a new tab)`);
     });
     const more = paras(g);
     expect(more.map(words)).toEqual(["More help in the Help Center ↗"]);

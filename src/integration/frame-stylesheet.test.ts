@@ -8,7 +8,8 @@ import { join, relative } from "node:path";
 import { describe, it, expect } from "vitest";
 
 /**
- * The SPERT® Suite app frame's stylesheet (FRAME26, v0.88.0; v3 since v0.89.0, v4 since v0.90.0, v5 since v0.93.0), vendored byte for byte from the canonical copy in
+ * The SPERT® Suite app frame's stylesheet (FRAME26, v0.88.0; v3 since v0.89.0, v4 since v0.90.0, v5 since v0.93.0,
+ * v6 since v0.94.1), vendored byte for byte from the canonical copy in
  * spert-suite-docs (`suite/frame/spert-frame.css`). Every adopting app pins the same md5, so a local edit, or a copy
  * that missed a canonical change, fails here, not in a user's window. It is a byte-identical shared artifact, like
  * `scripts/shipgate.mjs`: never edit it in one repo alone.
@@ -16,7 +17,7 @@ import { describe, it, expect } from "vitest";
  * If this fails because the canonical file changed: copy it again (`cp`), check `md5 -q` against the md5 the campaign
  * gives you, and update PINNED in the same commit. Never edit the vendored copy to make this pass.
  */
-const PINNED = "75b9b3d3d26eedb13c7040a56ba7e74d"; // v5 (v0.93.0, ACCT26): adds the inline mark, `.sf-mark.sf-mark--inline`
+const PINNED = "5e1df0cf9cabc3494f80bef76188c4f1"; // v6 (v0.94.1): an unavailable `.sf-tab`, and About's "↗" never alone on a line
 const SRC = join(process.cwd(), "src");
 const VENDORED = join(SRC, "styles", "spert-frame.css");
 const STYLES = join(SRC, "styles.css");
@@ -40,7 +41,7 @@ describe("the vendored frame stylesheet", () => {
   });
 
   it("declares the version the pin was taken at", () => {
-    expect(readFileSync(VENDORED, "utf8")).toMatch(/--sf-version: "5";/);
+    expect(readFileSync(VENDORED, "utf8")).toMatch(/--sf-version: "6";/);
   });
 
   it("is imported exactly once, by styles.css, after Tailwind, unlayered", () => {

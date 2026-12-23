@@ -160,7 +160,7 @@ export function AboutPage() {
                   <h3 className="sf-guide-title">{g.title}</h3>
                   <p className="sf-guide-text">{g.description}</p>
                 </div>
-                <NewTab href={`/${g.file}`} className="sf-guide-open" sr={`: ${g.title} (opens in a new tab)`}>
+                <NewTab href={`/${g.file}`} className="sf-guide-open" sr={` (${g.title}, opens in a new tab)`}>
                   Open PDF
                 </NewTab>
               </li>
