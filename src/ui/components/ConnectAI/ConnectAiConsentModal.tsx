@@ -5,6 +5,8 @@
 import { useState, useId } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { AI_PRIVACY_URL } from "@app/ai-connectivity-constants";
+import { TOS_URL } from "@app/legal-constants";
+import { NewTab } from "@ui/components/NewTab";
 import { CONSENT_WORDS } from "./consent-words";
 
 interface ConnectAiConsentModalProps {
@@ -110,6 +112,14 @@ function ConsentForm({ onConnect, projectName }: Pick<ConnectAiConsentModalProps
       </div>
 
       {error && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{error}</p>}
+
+      <p className="mt-4 text-sm text-gray-700 dark:text-gray-300">
+        {CONSENT_WORDS.terms.beforeLink}{" "}
+        <NewTab href={TOS_URL} className="whitespace-nowrap text-blue-600 underline dark:text-blue-400">
+          {CONSENT_WORDS.terms.link}
+        </NewTab>
+        {CONSENT_WORDS.terms.afterLink}
+      </p>
 
       <div className="mt-6 flex items-center justify-between">
         <a

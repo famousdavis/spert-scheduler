@@ -377,13 +377,13 @@ export const mutations = [
   },
   // -- The consent (ruling 9) ------------------------------------------------------------------------------
   {
-    id: "P41 the consent version stays 1: a stored consent is not asked again",
+    id: "P41 the consent version stays 2: a consent stored before the Terms sentence is not asked again",
     file: CONSTANTS,
-    find: "export const AI_CONSENT_VERSION = 2;",
-    replace: "export const AI_CONSENT_VERSION = 1;",
+    find: "export const AI_CONSENT_VERSION = 3;",
+    replace: "export const AI_CONSENT_VERSION = 2;",
     expectFailing: only(
-      "is version 2: a consent stored under version 1's words is asked again",
-      "a stored consent of version 1: asked again, in the consent window",
+      "is version 3: a consent stored under an earlier version's words is asked again",
+      "a stored consent of version 2: asked again, in the consent window",
     ),
   },
   {
