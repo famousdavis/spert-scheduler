@@ -91,6 +91,9 @@ describe("the consent window (consent version 3)", () => {
     expect(dialog.textContent).toContain(CONSENT_WORDS.write.detail);
     expect(dialog.textContent).toContain(CONSENT_WORDS.read.detail);
     // Whole, as literals: he approved these exact words, so one word moving is a change he has not seen.
+    expect(screen.getByText(/^Connecting lets your AI chatbot/).textContent).toBe(
+      "Connecting lets your AI chatbot build and edit Cloud ERP. You stay in control: you choose what it can access, and you can disconnect at any time.",
+    );
     expect(CONSENT_WORDS.write.detail).toBe(
       "Let the AI create and edit this project's activities, estimates, milestones, section headers and notes, and, with Read Mode, update each activity's progress: its Status, Actual Start and Actual Finish.",
     );

@@ -18,7 +18,7 @@ export const CONSENT_WORDS = {
   /** The project's name sits between these two, in bold. */
   introBeforeName: "Connecting lets your AI chatbot build and edit",
   introAfterName:
-    ". You stay in control: the AI asks what to build before doing anything, and you choose what it can access.",
+    ". You stay in control: you choose what it can access, and you can disconnect at any time.",
   write: {
     label: "Write Mode",
     note: "(required)",
