@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.94.2 — 2026-12-25
+
+### Changed
+
+- If a Scheduler tab has been open since before this release, reload it.
+
+- **When you sign in, Scheduler asks you to accept the new Terms of Service and Privacy Policy, effective December 31, 2026.** If you're already signed in and haven't accepted them, it signs you out the next time you open it, so that you can accept them when you sign in again.
+
 ## 0.94.1 — 2026-12-22
 
 ### Changed

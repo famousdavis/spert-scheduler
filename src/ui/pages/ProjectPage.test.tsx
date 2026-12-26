@@ -1169,11 +1169,13 @@ describe("ProjectPage — Connect AI entry point", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  // WI-150 release C (owner, R650 ruling 9): the consent words changed — Write Mode also records
-  // progress — so a consent stored under version 1 is asked again; one stored under version 2 resumes.
+  // The consent words changed twice: version 2 (v0.84.0, owner, R650 ruling 9), Write Mode also records progress;
+  // version 3 (v0.94.2), pressing Connect agrees to the Terms of Service. A consent stored under either earlier
+  // version is asked again; one stored under version 3 resumes.
   it.each([
     ["version 1: asked again, in the consent window", 1, false],
-    ["version 2: the session resumes without asking", 2, true],
+    ["version 2: asked again, in the consent window", 2, false],
+    ["version 3: the session resumes without asking", 3, true],
   ] as const)("a stored consent of %s", (_label, version, resumes) => {
     aiHook.startSession.mockClear();
     localStorage.setItem("spert_scheduler_ai_consent", JSON.stringify({ version, write: true, read: true }));
