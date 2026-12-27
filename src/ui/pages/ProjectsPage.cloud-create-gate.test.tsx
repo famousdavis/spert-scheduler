@@ -5,7 +5,7 @@
 // v0.93.0 (ACCT26 WP4c): the tests marked "Retired" below pinned the storage-mode model; the gate is now "restoring, or signed in with the first load (list AND settings) not ready" (1d §3.8): no list is on show while it holds, there is no storage switch, a failed load is `unreachable` and keeps it shut, and a re-fetch before ready is the first load again; replaced by T15-account-load.test.tsx (pending, unreachable, restoring) and T5-X2-account.test.tsx.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, act, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, act, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import type { Project, UserPreferences } from "@domain/models/types";
 import type { LoadError } from "@infrastructure/persistence/local-storage-repository";
@@ -236,11 +236,16 @@ import { useNotificationStore } from "@ui/hooks/use-notification-store";
 import { useConfirmStore } from "@ui/hooks/use-confirm-store";
 import { ConfirmHost } from "@ui/components/ConfirmHost";
 import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
+import { createProject } from "@app/api/project-service";
 import { ProjectsPage } from "./ProjectsPage";
 import { SettingsPage } from "./SettingsPage";
 
 const CONTROLS_NOTE = "New Project, Load Sample and Clone are unavailable until your account's projects load.";
 const IMPORT_WAIT_NOTE = "Activities can't be imported until your account's projects load.";
+const WINDOW_NOTE = "A new project can't be created until your account's projects load.";
+const SAMPLE_NOT_ADDED =
+  "The sample wasn't added because your account's projects hadn't loaded. Press Load Sample again when they have.";
+const SAMPLE = "Sample: Cloud ERP Solution";
 const IMPORT_WAITING = "Projects can't be imported until your account's projects load.";
 
 const ARTHUR: FakeFirebaseUser = {
@@ -321,6 +326,24 @@ async function cloudLoadEnds(projects: CloudProject[]) {
   });
 }
 
+/** The OLDEST settings read still pending answers. */
+async function settingsEnd() {
+  const read = edges.prefLoads.shift();
+  if (!read) throw new Error("no settings read is pending");
+  await act(async () => {
+    read.resolve({});
+  });
+}
+
+/** The sample's build lands: an ordinary project under the name the store asked for. */
+async function buildLands(index: number) {
+  const build = edges.builds[index];
+  if (!build) throw new Error(`no sample build ${index}`);
+  await act(async () => {
+    build.resolve(createProject(build.name));
+  });
+}
+
 async function flush() {
   await act(async () => {
     await new Promise<void>((r) => setTimeout(r, 0));
@@ -342,6 +365,9 @@ const loadSample = () => screen.getByRole("button", { name: "Load Sample" });
  * Choose File did, and it is greyed out with the note under the toolbar on the same condition. */
 const dashboardImport = () => screen.getByRole("button", { name: "Import projects from JSON" });
 const storageState = () => screen.getByTestId("state").textContent;
+const route = () => screen.getByTestId("route").textContent;
+const toastMessages = () => useNotificationStore.getState().notifications.map((n) => n.message);
+const newProjectWindow = () => screen.getByRole("dialog", { name: "New Project" });
 const projectNames = () => useProjectStore.getState().projects.map((p) => p.name);
 
 function expectUnavailable(button: HTMLElement) {
@@ -419,10 +445,61 @@ describe("WI-112: while the first cloud load runs, the controls that create a pr
 
 // -- a create that began before the load and commits inside it ------------------------------------
 
-// Retired at v0.93.0 (ACCT26 WP4c), the whole group "WI-112: each create is checked again as it commits, and refused while the first cloud load runs":
-// Retired at v0.93.0 (ACCT26 WP4c): "a New Project window opened before the load began: Create inside it creates nothing, the window says why and keeps the name; after the load the same Create creates the project".
+// Retired at v0.93.0 and written again for its model: the page starts signed out, where nothing waits, and the sign-in
+// arrives while the window is open or the sample is being prepared (from another tab, say).
 
-// Retired at v0.93.0 (ACCT26 WP4c): "Load Sample pressed before the load began and landing inside it adds nothing, and a message says why; pressed after the load, it adds the sample".
+describe("WI-112: each create is checked again as it commits, and refused until the account's first load is ready", () => {
+  it("a New Project window opened signed out: once a sign-in arrives, Create adds nothing, the window says why and keeps the name; after the load the same Create adds the project to the account", async () => {
+    renderApp("local");
+    await authResolves(null);
+    fireEvent.click(headerNewProject());
+    fireEvent.change(await screen.findByLabelText("Project Name"), { target: { value: "Probe Window Project" } });
+    expect(within(newProjectWindow()).queryByRole("note")).toBeNull();
+
+    await authResolves(ARTHUR);
+    expect(edges.loads).toHaveLength(1);
+    fireEvent.click(within(newProjectWindow()).getByRole("button", { name: "Create" }));
+    await flush();
+
+    expect(projectNames()).toEqual([]);
+    expect(edges.created).toEqual([]);
+    expect(route()).toBe("/projects");
+    expect(within(newProjectWindow()).getByLabelText("Project Name")).toHaveValue("Probe Window Project");
+    expect(within(newProjectWindow()).getByRole("note")).toHaveTextContent(WINDOW_NOTE);
+    expect(within(newProjectWindow()).getByRole("button", { name: "Create" })).toHaveAccessibleDescription(WINDOW_NOTE);
+
+    await cloudLoadEnds([]);
+    await waitFor(() => expect(within(newProjectWindow()).queryByRole("note")).toBeNull());
+    fireEvent.click(within(newProjectWindow()).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(projectNames()).toEqual(["Probe Window Project"]));
+    await waitFor(() => expect(edges.created).toEqual(["Probe Window Project"]));
+    expect(route()).toMatch(/^\/project\//);
+  });
+
+  it("Load Sample pressed signed out and landing inside the load adds nothing, and a message says why; pressed after the load, it adds the sample to the account", async () => {
+    renderApp("local");
+    await authResolves(null);
+    fireEvent.click(loadSample());
+    await waitFor(() => expect(edges.builds).toHaveLength(1));
+    await authResolves(ARTHUR);
+    expect(edges.loads).toHaveLength(1);
+
+    await buildLands(0);
+    await flush();
+    expect(projectNames()).toEqual([]);
+    expect(toastMessages()).toEqual([SAMPLE_NOT_ADDED]);
+    expect(route()).toBe("/projects");
+
+    await cloudLoadEnds([]);
+    await waitFor(() => expect(loadSample()).toBeEnabled());
+    expect(edges.created).toEqual([]);
+    fireEvent.click(loadSample());
+    await waitFor(() => expect(edges.builds).toHaveLength(2));
+    await buildLands(1);
+    await waitFor(() => expect(projectNames()).toEqual([SAMPLE]));
+    await waitFor(() => expect(edges.created).toEqual([SAMPLE]));
+  });
+});
 
 // Retired at v0.93.0 (ACCT26 WP4c): "Import: while a cloud load runs nothing is imported \u2014 a file picked between the invitation re-fetch and the end of the first load is refused, and so is one confirmed while a later re-fetch runs".
 
@@ -472,10 +549,47 @@ describe("WI-112: Settings' Import Activities", () => {
 
 // -- the sample, landing on another page -------------------------------------------------------------
 
-// Retired at v0.93.0 (ACCT26 WP4c), the whole group "WI-112: the sample's check when it is ready reads the gate as it is then, on any page":
-// Retired at v0.93.0 (ACCT26 WP4c): "Load Sample pressed before the sign-in was recognised, with the Dashboard then left: landing inside the load it adds nothing, and a message says why".
+// Retired at v0.93.0 and written again for its model.
 
-// Retired at v0.93.0 (ACCT26 WP4c): "Load Sample pressed before the sign-in was recognised, with the Dashboard left during the load: landing after the load ends, it adds the sample".
+describe("WI-112: the sample's check when it is ready reads the gate as it is then, on any page", () => {
+  it("pressed signed out, with the Dashboard left before the sign-in: landing inside the load it adds nothing, and a message says why", async () => {
+    renderApp("local");
+    await authResolves(null);
+    fireEvent.click(loadSample());
+    await waitFor(() => expect(edges.builds).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "test: open Settings" }));
+    expect(route()).toBe("/settings");
+
+    await authResolves(ARTHUR);
+    expect(edges.loads).toHaveLength(1);
+    await buildLands(0);
+    await flush();
+    expect(projectNames()).toEqual([]);
+    expect(toastMessages()).toEqual([SAMPLE_NOT_ADDED]);
+
+    await cloudLoadEnds([]);
+    await flush();
+    expect(projectNames()).toEqual([]);
+    expect(edges.created).toEqual([]);
+  });
+
+  it("pressed signed out, with the Dashboard left during the load: landing after the load ends, it adds the sample to the account", async () => {
+    renderApp("local");
+    await authResolves(null);
+    fireEvent.click(loadSample());
+    await waitFor(() => expect(edges.builds).toHaveLength(1));
+    await authResolves(ARTHUR);
+    // The gate is shut while the Dashboard is still on screen; then the Dashboard leaves it.
+    expectUnavailable(loadSample());
+    fireEvent.click(screen.getByRole("button", { name: "test: open Settings" }));
+
+    await cloudLoadEnds([]);
+    await buildLands(0);
+    await waitFor(() => expect(projectNames()).toEqual([SAMPLE]));
+    await waitFor(() => expect(edges.created).toEqual([SAMPLE]));
+    expect(toastMessages()).not.toContain(SAMPLE_NOT_ADDED);
+  });
+});
 
 // -- focus after a Delete, while New Project is greyed out -----------------------------------------
 
@@ -486,7 +600,57 @@ describe("WI-112: Settings' Import Activities", () => {
 
 // -- a sign-in's late answer, after a sign-out ------------------------------------------------------
 
-// Retired at v0.93.0 (ACCT26 WP4c), the whole group "WI-112: a sign-in's late answer, landing after a sign-out and a new sign-in, does not end the new sign-in's load":
-// Retired at v0.93.0 (ACCT26 WP4c): "the first sign-in's settings, arriving while the second sign-in's load runs, leave New Project, Load Sample, the loading message and Import as they were until that load ends".
+// Retired at v0.93.0 and written again for its model.
 
-// Retired at v0.93.0 (ACCT26 WP4c): "the first sign-in's settings load failing while the second sign-in's load runs leaves New Project, Load Sample, the loading message and Import as they were until that load ends".
+describe("WI-112: a second sign-in in the same page shuts the gate again", () => {
+  it("after a finished load, a sign-out opens it and a new sign-in greys New Project and Load Sample out again until its own load ends", async () => {
+    renderApp("cloud");
+    await authResolves(ARTHUR);
+    await cloudLoadEnds([]);
+    await waitFor(() => expect(headerNewProject()).toBeEnabled());
+
+    fireEvent.click(screen.getByRole("button", { name: "test: sign out" }));
+    await waitFor(() => expect(storageState()).toBe("signed out, local storage"));
+    expectAvailable(headerNewProject());
+    await authResolves(ARTHUR);
+    await waitFor(() => expect(edges.loads).toHaveLength(1));
+    expectUnavailable(headerNewProject());
+    expectUnavailable(loadSample());
+
+    await cloudLoadEnds([]);
+    await waitFor(() => expect(headerNewProject()).toBeEnabled());
+  });
+});
+
+describe("WI-112: a sign-in's late answer, landing after a sign-out and a new sign-in, does not end the new sign-in's load", () => {
+  it.each(["arriving", "failing"])("the first sign-in's settings, %s while the second sign-in's load runs, leave New Project and Load Sample greyed out until that load ends", async (how) => {
+    edges.holdPrefs = true;
+    renderApp("cloud");
+    await authResolves(ARTHUR);
+    await cloudLoadEnds([]);
+    await waitFor(() => expect(edges.prefLoads).toHaveLength(1));
+
+    // Signed out while that sign-in's settings are still loading, then signed in again.
+    fireEvent.click(screen.getByRole("button", { name: "test: sign out" }));
+    await waitFor(() => expect(storageState()).toBe("signed out, local storage"));
+    await authResolves(ARTHUR);
+    expect(storageState()).toBe("signed in, cloud storage");
+    await waitFor(() => expect(edges.loads).toHaveLength(1));
+
+    // The FIRST sign-in's settings answer lands now, inside the second sign-in's load.
+    const first = edges.prefLoads.shift();
+    if (!first) throw new Error("the first sign-in's settings read is not pending");
+    await act(async () => {
+      if (how === "arriving") first.resolve({});
+      else first.reject(new Error("unavailable"));
+    });
+    await flush();
+    expectUnavailable(headerNewProject());
+    expectUnavailable(loadSample());
+
+    await cloudLoadEnds([]);
+    await settingsEnd();
+    await waitFor(() => expect(headerNewProject()).toBeEnabled());
+    expectAvailable(loadSample());
+  });
+});
