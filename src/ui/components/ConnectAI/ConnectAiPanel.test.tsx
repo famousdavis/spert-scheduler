@@ -338,6 +338,15 @@ describe("ConnectAiPanel — the earlier session's line (v0.91.0)", () => {
 });
 
 // v0.94.0: the panel takes the look of the suite's other Connect AI panels.
+describe("ConnectAiPanel — the line about the prompt (v0.94.2)", () => {
+  it("says, in the owner's exact words, that the AI should ask, not that it will", async () => {
+    await renderPanel();
+    expect(screen.getByText(/^Paste this into your AI chatbot/).textContent).toBe(
+      "Paste this into your AI chatbot. It should ask what to build.",
+    );
+  });
+});
+
 describe("ConnectAiPanel — Done, Disconnect and the setup link (v0.94.0)", () => {
   it("Done closes the panel, and the AI session stays", async () => {
     const { onClose, onDisconnect } = await renderPanel();

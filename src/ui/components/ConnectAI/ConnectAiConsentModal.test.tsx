@@ -29,9 +29,28 @@ function Harness({ onConnect }: { onConnect: (read: boolean) => Promise<boolean>
 const box = (name: string) => document.querySelector(`input[name="${name}"]`) as HTMLInputElement;
 const connect = () => screen.getByRole("button", { name: "Connect" }) as HTMLButtonElement;
 
-describe("the consent window (consent version 2)", () => {
-  it("is version 2: a consent stored under version 1's words is asked again", () => {
-    expect(AI_CONSENT_VERSION).toBe(2);
+describe("the consent window (consent version 3)", () => {
+  it("is version 3: a consent stored under an earlier version's words is asked again", () => {
+    expect(AI_CONSENT_VERSION).toBe(3);
+  });
+
+  it("says, just above the bottom row, that pressing Connect agrees to the Terms of Service", () => {
+    render(<Harness onConnect={vi.fn(async () => true)} />);
+    const link = screen.getByRole("link", { name: /^Terms of Service ?\(opens in a new tab\)$/ });
+    const sentence = link.closest("p")!;
+    // As seen: the arrow is for the eye, the words in parentheses for screen readers only.
+    expect(sentence.textContent).toBe(
+      "By pressing Connect, you agree to the Terms of Service ↗ (opens in a new tab).",
+    );
+    expect(link.getAttribute("href")).toBe("https://spertsuite.com/TOS.pdf");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    // The bottom row, holding the AI privacy notice, Cancel and Connect, comes next.
+    const row = sentence.nextElementSibling!;
+    expect(row.contains(connect())).toBe(true);
+    expect(row.contains(screen.getByRole("button", { name: "Cancel" }))).toBe(true);
+    expect(row.contains(screen.getByRole("link", { name: "AI privacy notice" }))).toBe(true);
+    expect(row.nextElementSibling).toBeNull();
   });
 
   it("ticks neither box for the user, and Connect waits for Write Mode", () => {
@@ -72,6 +91,9 @@ describe("the consent window (consent version 2)", () => {
     expect(dialog.textContent).toContain(CONSENT_WORDS.write.detail);
     expect(dialog.textContent).toContain(CONSENT_WORDS.read.detail);
     // Whole, as literals: he approved these exact words, so one word moving is a change he has not seen.
+    expect(screen.getByText(/^Connecting lets your AI chatbot/).textContent).toBe(
+      "Connecting lets your AI chatbot build and edit Cloud ERP. You stay in control: you choose what it can access, and you can disconnect at any time.",
+    );
     expect(CONSENT_WORDS.write.detail).toBe(
       "Let the AI create and edit this project's activities, estimates, milestones, section headers and notes, and, with Read Mode, update each activity's progress: its Status, Actual Start and Actual Finish.",
     );

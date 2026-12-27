@@ -51,7 +51,13 @@ describe("AiTeardownBanner", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/read and change your last-open project/i)).toBeInTheDocument();
     expect(screen.getByText(/keeps trying whenever you are online/i)).toBeInTheDocument();
-    expect(screen.getByText(/ends on its own within 7 days/i)).toBeInTheDocument();
+    // The owner's exact last sentence (v0.94.2): use extends a session, up to 30 days from its start.
+    expect(
+      screen.getByText(
+        /Otherwise the session ends on its own: seven days after it was last used, and 30 days after you connected at the latest\.$/
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/within 7 days/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
     // NOT the false "reconnect then Disconnect ends it at once" claim —
     // reconnecting mints a new session id, so Disconnect ends that, not this one.

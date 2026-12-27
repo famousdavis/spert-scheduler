@@ -11,9 +11,11 @@
 /**
  * The version of the consent words (`ui/components/ConnectAI/consent-words.ts`). A stored consent of
  * another version is asked again. 2 since v0.84.0 (WI-150 release C, owner, R650 ruling 9): Write
- * Mode also records progress, and Read Mode is required for it.
+ * Mode also records progress, and Read Mode is required for it. 3 since v0.94.2 (owner, the December
+ * 2026 legal edition): the window now says "By pressing Connect, you agree to the Terms of Service.",
+ * so everyone who consented before is asked once more, with that sentence in front of them.
  */
-export const AI_CONSENT_VERSION = 2;
+export const AI_CONSENT_VERSION = 3;
 
 /** Suite-wide AI privacy notice (shared across SPERT apps). */
 export const AI_PRIVACY_URL = "https://spertsuite.com/ai-privacy";

@@ -10,14 +10,15 @@
  *
  * ⚠️ A change to what Write Mode or Read Mode lets the AI do is a change to what the user agreed to:
  * raise `AI_CONSENT_VERSION` (`app/ai-connectivity-constants.ts`) in the same change, so a consent
- * stored under the old words is asked again. Version 2 (v0.84.0) added recording progress.
+ * stored under the old words is asked again. Version 2 (v0.84.0) added recording progress; version 3
+ * (v0.94.2) added `terms`.
  */
 export const CONSENT_WORDS = {
   title: "Connect an AI assistant",
   /** The project's name sits between these two, in bold. */
   introBeforeName: "Connecting lets your AI chatbot build and edit",
   introAfterName:
-    ". You stay in control: the AI asks what to build before doing anything, and you choose what it can access.",
+    ". You stay in control: you choose what it can access, and you can disconnect at any time.",
   write: {
     label: "Write Mode",
     note: "(required)",
@@ -30,4 +31,6 @@ export const CONSENT_WORDS = {
     detail:
       "Let the AI read this project's full schedule — every scenario (including locked ones), their activities, estimates, milestones, section headers, dependencies, and computed, recorded and planned dates, plus activity notes, descriptions, and checklist/deliverable items — so it can make context-aware edits. Required for dependency edits, reordering activities and updating progress.",
   },
+  /** One sentence, just above the bottom row; `link` opens the Terms of Service PDF in a new tab. */
+  terms: { beforeLink: "By pressing Connect, you agree to the", link: "Terms of Service", afterLink: "." },
 } as const;
