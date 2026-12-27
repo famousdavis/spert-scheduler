@@ -108,7 +108,7 @@ function asPasted(line: string): string {
 
 // -- Harness --------------------------------------------------------------------
 
-function renderSection(projects: Project[] = []) {
+function renderSection(projects: Project[] = [], importBlocked = false) {
   const importProjects = vi.fn(
     (_params: ImportApplyParams): ImportOutcome => ({
       added: 1,
@@ -126,6 +126,7 @@ function renderSection(projects: Project[] = []) {
         projects={projects}
         importProjects={importProjects}
         importScenarioToProject={importScenarioToProject}
+        importBlocked={importBlocked}
       />
     </MemoryRouter>
   );
@@ -350,6 +351,40 @@ describe("plural words", () => {
     commit();
     expect(importScenarioToProject).toHaveBeenCalledTimes(1);
     expect(toastMessages()[1]).toBe('Imported 2 activities into "Existing Plan".');
+  });
+});
+
+// -- Waiting for the account's projects -------------------------------------------------
+
+// WI-112: the page's own test (`ProjectsPage.cloud-create-gate.test.tsx`) covers a new project. While the account's
+// projects load the page lists none, so an import into a project already on the list is asked of the section alone.
+describe("WI-112: while the account's projects load, an import into an existing project is refused too", () => {
+  const WAIT_NOTE = "Activities can't be imported until your account's projects load.";
+
+  it.each([
+    [true, 0],
+    [false, 1],
+  ])("importBlocked %s: Ctrl+Enter and the button import %i times", async (blocked, times) => {
+    const existing = createProject("Existing Plan");
+    const { importProjects, importScenarioToProject } = renderSection([existing], blocked);
+    paste([HEADER_TSV, PASTE_ROWS[0]].join("\n"));
+    await waitForCounts(1, 0, 0, 0);
+    fireEvent.change(screen.getByLabelText("Add to project"), { target: { value: existing.id } });
+    expect(screen.getByLabelText("Add to project")).toHaveValue(existing.id);
+
+    const button = screen.getByRole("button", { name: "Import Activities" });
+    if (blocked) {
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(WAIT_NOTE);
+      expect(screen.getByRole("note")).toHaveTextContent(WAIT_NOTE);
+      fireEvent.click(button);
+    } else {
+      expect(button).toBeEnabled();
+      expect(screen.queryByText(WAIT_NOTE)).toBeNull();
+    }
+    fireEvent.keyDown(pasteBox(), { key: "Enter", ctrlKey: true });
+    expect(importScenarioToProject).toHaveBeenCalledTimes(times);
+    expect(importProjects).not.toHaveBeenCalled();
   });
 });
 
