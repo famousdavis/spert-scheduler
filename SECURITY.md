@@ -5,7 +5,7 @@
 SPERT Scheduler is a **client-side** application. All computation runs in the browser.
 
 - **No backend server** — scheduling math runs entirely in-browser
-- **No analytics or telemetry** — no tracking of any kind. In local mode (the default) your project data never leaves the browser; cloud sync and Connect AI are opt-in and are described below.
+- **Visits are counted, without cookies** — Vercel Web Analytics counts page views. Query strings and project identifiers are removed first, and no project content is sent (Privacy Policy §2.8). While you are signed out and don't use Connect AI, your project data stays in the browser, unless you export it.
 - **Local-first persistence** — all project data is stored in browser localStorage by default
 - **Optional cloud sync** — opt-in Firebase/Firestore persistence on the shared `spert-suite` Firebase project
 
@@ -13,11 +13,11 @@ SPERT Scheduler is a **client-side** application. All computation runs in the br
 
 ### Local Mode (default)
 
-Most data is stored in browser `localStorage`. Project keys are **namespaced** by the signed-in
-user's UID (or `local` when signed out), so one person's projects are never served to another on a
-shared browser:
+Most data is stored in browser `localStorage`. This is where projects are kept while you are signed out. While someone
+is signed in, their account's projects are not written here; changes that could not reach the account can be kept for
+that account, unencrypted. Projects saved while signed out can be seen by anyone who uses the same browser profile:
 
-- `spert:project:{ns}:{id}` / `spert:project-index:{ns}` — project data and index (`{ns}` is the UID, or `local`)
+- `spert:project:{ns}:{id}` / `spert:project-index:{ns}` — project data and index (`{ns}` is `local`; keys with a UID come from older versions)
 - `spert:user-preferences`, `spert:storage-mode` — settings and current storage mode
 - `spert-scheduler:active-scenarios:{ns}` — last-active scenario per project
 - `spert-scheduler:collapsed-sections:{ns}` — collapsed-section memory
@@ -28,16 +28,17 @@ shared browser:
 - `spert_firstRun_seen` — first-run banner dismissal
 - `spert_tos_accepted_version`, `spert_tos_write_pending` — cached ToS acceptance / pending write flag
 
-An invitation token is held in `sessionStorage` while an invite link is processed. In cloud mode the
-Firebase SDK also keeps auth state and an offline cache in IndexedDB.
+An invitation token is held in `sessionStorage` while an invite link is processed. When you are
+signed in, the Firebase SDK also keeps the sign-in state in IndexedDB. Account projects are held in memory, not in an
+offline cache.
 
 **Note:** localStorage is accessible to any JavaScript running on the same origin. This application does not execute untrusted scripts.
 
 ### Cloud Mode (opt-in)
 
-Before signing in, users must accept the Statistical PERT® Terms of Service and Privacy Policy via a clickwrap consent modal. Acceptance is recorded in Firestore at `users/{uid}` and cached locally. Returning users are verified against the current ToS version on app load.
+Before signing in, users must accept the SPERT® Suite Terms of Service and Privacy Policy in a dialog. Acceptance is recorded in Firestore at `users/{uid}` and cached locally. Returning users are verified against the current ToS version on app load.
 
-When the user signs in and switches to cloud mode, data is stored in Firestore:
+When the user is signed in, data is stored in Firestore:
 
 - `spertscheduler_projects/{projectId}` — Project data with `owner` and `members` fields
 - `spertscheduler_profiles/{uid}` — User display name and email (for sharing lookup)
@@ -47,7 +48,7 @@ When the user signs in and switches to cloud mode, data is stored in Firestore:
 - Only project members can read projects
 - Only owners and editors can write
 - Editors cannot modify `owner` or `members` fields (privilege escalation prevention)
-- Profiles are readable by authenticated users under a `limit(1)` constraint, for the share-by-email lookup. This blocks a single *bulk* read of the collection, but not repeated single lookups — an authenticated caller can still probe one email at a time (enumeration one record at a time). Denying profile `list` outright is a landing-side rules change tracked separately (SH-2).
+- A signed-in user's app can read a single profile if it has that account's identifier. Nobody can list or search profiles
 - Settings are private (owner-only read/write)
 - **Collection `list` is membership-constrained.** As of **LIST-1 (2026-08-19)**, `allow list` requires `resource.data.members[request.auth.uid] in ['owner','editor','viewer']` — see the `match /spertscheduler_projects/` block in `spert-landing-page/firestore.rules`, marked `LIST-1`. The dashboard's `where('members.<uid>', 'in', [...])` query (`src/infrastructure/firebase/firestore-driver.ts:156`) mirrors that predicate, which is what makes the query satisfiable — it is not a workaround. An unfiltered collection read is denied. **If this file and the canonical ruleset ever disagree, the ruleset is right and this line has rotted.**
 
@@ -162,7 +163,7 @@ Connect AI is an opt-in feature that lets an external AI assistant read a snapsh
 
 **Session/consent lifecycle:**
 - A session is started only after an explicit consent modal. **Write consent** (the AI may submit edits) is always required to start; **Read Mode** (the AI may read a project snapshot) is a separate, optional, per-session toggle.
-- Sessions live in Firestore under `anonymous_sessions/{sessionId}` with a short pairing code and a 7-day TTL; the browser refreshes `browserConnectedAt`/`lastActiveAt` via heartbeat and tears the session down on disconnect.
+- Sessions live in Firestore under `anonymous_sessions/{sessionId}` with a pairing code. A session ends seven days after its last use, and 30 days after it was created at the latest; the browser refreshes `browserConnectedAt`/`lastActiveAt` via heartbeat and tears the session down on disconnect.
 - Consent transitions are reconciled fail-closed: a Read-Mode write that fails transiently aborts the session start rather than optimistically claiming a permission the server didn't record. A failed *upgrade* (off → Read) reverts local consent to off; a failed *downgrade* (Read → off) keeps the user's choice of off and deletes the snapshot, rather than reverting to the server's stale `read:true` (v0.57.4 finding A4; the downgrade behaviour was corrected in the v0.79.8 audit, AI-6).
 
 **Read-Mode snapshot — what it includes and excludes:**
