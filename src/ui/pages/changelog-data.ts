@@ -13,6 +13,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.94.3",
+    date: "2026-12-27",
+    sections: [
+      {
+        title: "Internal",
+        items: [
+          "Internal only — nothing changes in how the app looks or works.",
+          "React and React DOM are updated from 19.3.0 to 19.3.1, React Router from 7.18.4 to 7.18.5, and zod, which checks the data the app reads, from 4.6.6 to 4.6.7.",
+          "es-toolkit, a library the charts use, goes from 1.49.0 to 1.53.1, two days short of its 60 days. It was published 2026-10-30 at 15:12 UTC and clears the 60-day window 2026-12-29 at 15:12 UTC. The owner approved taking it at 58 days as a convenience exception, not a security one: it clears one advisory, about code that isn't in the built app. Every other version that moved has cleared the window.",
+          "The tools that test and check Scheduler are updated; none of them ships in the app. Vitest and its coverage tool go from 4.1.6 to 4.1.12, `@testing-library/jest-dom` from 6.10.0 to 7.0.1, and `@types/node` from 24.19.1 to 24.19.2. `@types/papaparse` is now pinned exactly to the 5.5.2 already installed; its range admitted a version still inside the window.",
+          "Five packages that other packages bring in are updated: protobufjs to 7.6.6, fast-uri to 3.1.9, undici to 7.30.1, qs to 6.17.1 and set-cookie-parser to 2.7.3. The setting that held set-cookie-parser at 2.7.2 is removed. The one that held qs is replaced: typed-rest-client, which Stryker uses, is now held at 2.3.0, because that release accepts a repaired qs and 2.3.1 does not.",
+          "The dependency audit now lists 21 distinct advisories, down from 50, and none is added. In packages the app itself installs, it lists 13, down from 18.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.94.2",
     date: "2026-12-26",
     sections: [
