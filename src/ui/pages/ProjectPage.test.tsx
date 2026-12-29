@@ -314,10 +314,12 @@ describe("ProjectPage — which scenario is active", () => {
   /**
    * The v0.61.0 regression, at the DOM level.
    *
-   * `{ path: "project/:id" }` has no route key, so navigating project → project keeps this
-   * component MOUNTED and only changes the param. Before C5 the selected scenario id
-   * survived that transition, matched nothing in the new project, and rendered no scenario
-   * at all.
+   * Here `ProjectPage` is the route's element itself, with no key, so navigating project →
+   * project keeps this component MOUNTED and only changes the param. The app does not do that
+   * any more: its route is `ProjectRoute`, which gives each project a page of its own
+   * (`ProjectRoute.ai-connectivity.test.tsx`). This pins what the page does by itself. Before C5 the selected
+   * scenario id survived that transition, matched nothing in the new project, and rendered no
+   * scenario at all.
    *
    * ⚠️ SCOPE, MEASURED. This guards the user-facing outcome — navigate project → project
    * and the new project's scenario renders. It does NOT guard the project-SCOPING half of

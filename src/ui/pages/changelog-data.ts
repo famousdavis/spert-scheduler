@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.94.4",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "A Connect AI session stays with the project it was started in. To use Connect AI in another project, press Connect AI there.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.94.3",
     date: "2026-12-27",
     sections: [

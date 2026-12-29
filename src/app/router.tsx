@@ -8,7 +8,7 @@ import {
 } from "react-router-dom";
 import { Layout } from "@ui/components/Layout";
 import { ProjectsPage } from "@ui/pages/ProjectsPage";
-import { ProjectPage } from "@ui/pages/ProjectPage";
+import { ProjectRoute } from "@ui/pages/ProjectRoute";
 import { ErrorBoundary } from "@ui/components/ErrorBoundary";
 import { CrashScreen } from "@ui/components/CrashScreen";
 import { CalendarPage } from "@ui/pages/CalendarPage";
@@ -60,7 +60,7 @@ export const router = createBrowserRouter([
         path: "project/:id",
         element: (
           <ErrorBoundary fallback={projectErrorFallback}>
-            <ProjectPage />
+            <ProjectRoute />
           </ErrorBoundary>
         ),
       },
