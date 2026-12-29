@@ -506,8 +506,8 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
   const consentReadRef = useRef(false);
   const lastAppliedSeqRef = useRef(0);
   const cacheRef = useRef<ScenarioScheduleCache | null>(null);
-  // AI-4: the project this session's op-listener is bound to. Set when a session
-  // is established; the drain guard rejects ops once the open project diverges.
+  // The project the live session was started in, and stays with until it ends here, whatever project is open. Its
+  // copy, its changes and its undo step are this project's only (AI-4).
   const boundProjectIdRef = useRef<string | null>(null);
   // The live session's record, which its document is compared with; null when its create could not be recorded.
   const recordRef = useRef<AiSessionRecord | null>(null);
@@ -522,6 +522,8 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
   const snapshotTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeSessionIdRef = useRef<string | null>(null);
   const startSessionInFlightRef = useRef(false);
+  // False once the page has gone: a start still running then does not go live.
+  const mountedRef = useRef(false);
   // onError retries delegate through refs to avoid self-referential useCallback.
   const resubscribeOpsRef = useRef<((sessionId: string) => void) | null>(null);
   const resubscribeSessionRef = useRef<((sessionId: string) => void) | null>(null);
@@ -548,9 +550,9 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
     if (snapshotTimerRef.current) { clearTimeout(snapshotTimerRef.current); snapshotTimerRef.current = null; }
     if (retryTimerOpsRef.current) { clearTimeout(retryTimerOpsRef.current); retryTimerOpsRef.current = null; }
     if (retryTimerSessionRef.current) { clearTimeout(retryTimerSessionRef.current); retryTimerSessionRef.current = null; }
-    // §4.4 site 3: end any AI undo frame for the paired project so a re-pairing
+    // §4.4 site 3: end any AI undo frame of the session's own project, so a re-pairing
     // opens a fresh frame instead of extending a torn-down one.
-    const pid = productRef.current?.id;
+    const pid = boundProjectIdRef.current;
     if (pid) clearAiUndoFrameRef.current?.(pid);
     releaseLockRef.current?.(); releaseLockRef.current = null;
     activeSessionIdRef.current = null;
@@ -566,6 +568,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
     const project = productRef.current;
     const sessionId = activeSessionIdRef.current;
     if (!db || !project || !sessionId) return;
+    if (project.id !== boundProjectIdRef.current) return; // the session's copy is its own project's
     if (!consentReadRef.current) return; // Read Mode gate
     if (!cacheRef.current) cacheRef.current = new ScenarioScheduleCache();
     const full = buildProjectSnapshot(
@@ -731,6 +734,8 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
   useEffect(() => { resubscribeSessionRef.current = resubscribeSession; }, [resubscribeSession]);
 
   // ── Heartbeat ──────────────────────────────────────────────────────────────
+  // It never names a project: `openProductId` is written when the session is created and, the same, when it is carried
+  // on with, so the session is for one project from start to end. The same holds for `onVisible` below.
   const startHeartbeat = useCallback((sessionId: string) => {
     if (heartbeatRef.current) clearInterval(heartbeatRef.current);
     const fire = async () => {
@@ -740,7 +745,6 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
           browserConnectedAt: serverTimestamp(),
           lastActiveAt: serverTimestamp(),
           expiresAt: sevenDaysOut(),
-          openProductId: productRef.current?.id ?? null,
         });
       } catch (err: unknown) {
         const code = (err as { code?: string })?.code;
@@ -761,7 +765,6 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
       if (!document.hidden && activeSessionIdRef.current && db) {
         updateDoc(doc(db, AI_SESSIONS_COL, activeSessionIdRef.current), {
           browserConnectedAt: serverTimestamp(),
-          openProductId: productRef.current?.id ?? null,
         }).catch(() => {});
       }
     };
@@ -793,6 +796,13 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
       if (!markSessionLive(sessionId)) {
         discardAiSession(sessionId);
         activeSessionIdRef.current = null;
+        return false;
+      }
+      // The page went while this ran: the session stays on the relay with its project, as it does whenever the page is
+      // left, and Connect AI there carries on with it.
+      if (!mountedRef.current) {
+        activeSessionIdRef.current = null;
+        recordRef.current = null;
         return false;
       }
       recordRef.current = readAiSessionRecord(sessionId);
@@ -864,7 +874,13 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
     return true;
   }, [scheduleSnapshot]);
 
-  useEffect(() => () => localTeardown(), [localTeardown]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      localTeardown();
+    };
+  }, [localTeardown]);
 
   return { sessionState, startSession, stopSession, changePermissions, clearNotice };
 }

@@ -431,9 +431,10 @@ describe("remembered per user and per project", () => {
   });
 
   /**
-   * ⚠️ A DIRECT `/project/:id` change is the only way the page stays mounted across projects: every
-   * link to a project in the app is on /projects or /settings, so a UI trip A → B → A REMOUNTS it and
-   * exercises only the stored map. This is what pins the per-project TAG on the in-memory toggle.
+   * ⚠️ In the app the page never stays mounted across projects: its route is `ProjectRoute`, which gives each
+   * project a page of its own, so A → B → A exercises only the stored map. Here `ProjectPage` is the route's element
+   * itself, and a DIRECT `/project/:id` change keeps it mounted. This is what pins the per-project TAG on the
+   * in-memory toggle, which the page keeps by itself.
    */
   it("A collapsed → B expanded → A collapsed, on one mounted page", () => {
     const a = projectOf({ name: "Aardvark Causeway" });
