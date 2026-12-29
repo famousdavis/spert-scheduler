@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.94.4 — 2026-12-29
+
+### Fixed
+
+- A Connect AI session stays with the project it was started in. To use Connect AI in another project, press Connect AI there.
+
 ## 0.94.3 — 2026-12-27
 
 Internal only — nothing changes in how the app looks or works.
