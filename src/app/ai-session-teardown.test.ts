@@ -46,7 +46,7 @@ import {
 
 const SID = "123e4567-e89b-42d3-a456-426614174000";
 
-/** A teardown never rejects; if one does, its result is not what the test expects either. */
+/** A teardown never rejects. If one did, the test would go red: the result it expects never comes. */
 const unexpected = (e: unknown) => console.error("a teardown rejected:", e);
 
 function setOnline(value: boolean) {
@@ -207,6 +207,19 @@ describe("the snapshot's delete is not waited for", () => {
       await new Promise((r) => setTimeout(r, 0)); // a rejection nobody handles is reported by now
       expect(unhandled).not.toHaveBeenCalled();
     });
+  });
+
+  it("a sign-out, the server call fails: it is reported at once, and the marker is set, with the delete unanswered", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    seedSession();
+    deleteDocMock.mockReturnValue(new Promise<void>(() => {}));
+    callableMock.mockRejectedValue(new Error("unavailable"));
+    let result: unknown = null;
+    endAiSessionForSignOut().then((r) => { result = r; }).catch(unexpected);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deleteDocMock).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ attempted: true, serverOk: false });
+    expect(getPendingAiTeardownSessionId()).toBe(SID);
   });
 });
 

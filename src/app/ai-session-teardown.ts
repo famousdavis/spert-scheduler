@@ -116,8 +116,9 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
- * Ask for the Read-mode snapshot's delete. Never throws and never rejects, and nobody waits for it: the Cloud Function
- * removes the snapshot as well, and the answer may not come while another write of this Firestore instance is out.
+ * Ask for the Read-mode snapshot's delete. Never throws and never rejects, and nobody waits for it: a Cloud Function
+ * call that succeeds removes the snapshot too, and the answer may not come while another write of this Firestore
+ * instance is out.
  */
 async function askSnapshotDelete(sessionId: string): Promise<void> {
   try {

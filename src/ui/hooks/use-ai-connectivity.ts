@@ -852,7 +852,7 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
 
   // ── Change permissions (Read Mode toggle) ──────────────────────────────────
   // An answer that comes after the account session has ended changes nothing. It returns true, because the panel shows
-  // its error on false. A page that was only left still stores the choice: it is the same person's.
+  // its error on false. A page that was only left, in the same session, still stores the choice.
   const changePermissions = useCallback(async (consentRead: boolean): Promise<boolean> => {
     const sessionId = activeSessionIdRef.current;
     if (!db || !sessionId) return false;
