@@ -65,7 +65,7 @@ export function requireDb(): Firestore {
  * End the current Firestore instance and install a fresh one (ACCOUNT-CONTRACT §8 step 2, P2; 1d §3.7 row 6).
  *
  * Why: the web SDK keeps a signed-out person's unsent writes in the instance and would SEND them if that person signed
- * in again in this page (D12). A fresh instance does not hold them (A15).
+ * in again in this page (D12). A fresh instance does not hold them.
  *
  * The swap is synchronous: `terminate()` unregisters the old instance from the app before its first await, so the
  * `initializeFirestore` right after it builds a NEW instance (measured, firebase 12.13.0: `wp2/probes/sdk-probe`

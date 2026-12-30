@@ -15,6 +15,7 @@ const LEAVE = at("ui/hooks/leave-shared-project.ts");
 const SYNC = at("ui/hooks/use-cloud-sync.ts");
 const SHARING = at("ui/components/SharingSection.tsx");
 const PAGE = at("ui/pages/ProjectsPage.tsx");
+const CONNECT = at("ui/hooks/use-ai-connectivity.ts");
 
 const SWAP = "  replaceFirestore();\n";
 const WAIT = `  const { db: old } = await import("@infrastructure/firebase/firebase");
@@ -37,6 +38,9 @@ const unchecked = (id, name) => ({
 });
 const noKey = (id, name) => ({ id, file: SHARING, find: KEY, replace: "", expectFailing: name });
 
+const SWITCHED = "    if (sessionGeneration() !== session) return true;\n";
+const switched = (id, name) => ({ id, file: CONNECT, find: SWITCHED, replace: "", expectFailing: name });
+
 export const testFile = "session-ended";
 
 export const mutations = [
@@ -57,6 +61,7 @@ export const mutations = [
   { id: "N5  the ended instance is kept", file: FIREBASE, find: NO_INSTANCE, replace: "", expectFailing: /can be made > signing out by choice finishes/ },
   { id: "N6  without an instance, the record reads as current", file: TERMS, find: '  const snap = await getDoc(doc(requireDb(), "users", uid));\n', replace: '  if (!db) return "current";\n  const snap = await getDoc(doc(db, "users", uid));\n', expectFailing: /nothing is stored as accepted without a read/ },
   { id: "N7  without an instance, the record counts as written", file: TERMS, find: '  const ref = doc(requireDb(), "users", u.uid);\n', replace: '  if (!db) return;\n  const ref = doc(db, "users", u.uid);\n', expectFailing: /keeps the Terms record owed/ },
+  { id: "N8  a second sign-out ends an instance that is not there", file: FIREBASE, find: "if (!app || !db) return;", replace: "if (!app) return;", also: { find: "terminate(db)", replace: "terminate(db!)" }, expectFailing: /a second sign-out, with no instance to end/ },
   // -- a Leave ------------------------------------------------------------------------------------
   { id: "L1  the session is not compared after the answer", file: LEAVE, find: ENDED, replace: "if (outcome === SESSION_ENDED) return null;", expectFailing: /made just before the session ends/ },
   { id: "L2  the answer is not raced with the session's end", file: LEAVE, find: RACE, replace: NO_RACE, expectFailing: /never answered > ends with its session/ },
@@ -86,7 +91,18 @@ export const mutations = [
   { id: "P3  Delete: made", file: PAGE, find: `${LATE}      removeCorruptedProject(projectId);`, replace: "      removeCorruptedProject(projectId);", expectFailing: /Delete.* > made/ },
   { id: "P4  Delete: refused", file: PAGE, find: "          if (sessionGeneration() !== session) return;\n", replace: "", expectFailing: /Delete.* > refused/ },
   { id: "D1  a save refused", file: SYNC, find: "if (!stopped) reportCloudSyncError();", replace: "reportCloudSyncError();", expectFailing: /a save refused says nothing/ },
+  { id: "D5  a save refused is quiet only once the steps are done", file: SYNC, find: "if (!stopped) reportCloudSyncError();", replace: "if (useSessionStore.getState().user?.uid === uid) reportCloudSyncError();", expectFailing: /a save refused while the sign-out's steps still run/ },
   { id: "D2  a create refused", file: SYNC, find: "              if (sessionEnded()) return;\n", replace: "", expectFailing: /a create refused removes nothing/ },
   { id: "D3  a create made", file: SYNC, find: "if (!sessionEnded() && getProject(project.id)) {", replace: "if (getProject(project.id)) {", expectFailing: /a create made adds no listener/ },
   { id: "D4  a delete refused", file: SYNC, find: "if (!sessionEnded()) reportCloudSyncError();", replace: "reportCloudSyncError();", expectFailing: /a delete refused says nothing/ },
+  // -- the Read Mode switch -----------------------------------------------------------------------
+  switched("R1  the switch, on: the page still there", /on \(true\), made, the page still there/),
+  switched("R2  the switch, off: the page still there", /off \(false\), made, the page still there/),
+  switched("R3  the switch, on: in the next session", /on \(true\), made, in the next session/),
+  switched("R4  the switch, off: in the next session", /off \(false\), made, in the next session/),
+  { id: "R5  a refusal after the end is shown", file: CONNECT, find: "return sessionGeneration() !== session;", replace: "return false;", expectFailing: /on \(true\), refused, the page still there/ },
+  { id: "R6  a page that was only left stores no choice", file: CONNECT, find: SWITCHED, replace: "    if (activeSessionIdRef.current !== sessionId) return true;\n", expectFailing: /off, the project page left before the answer/ },
+  { id: "R7  a change made after the end is shown as an error", file: CONNECT, find: SWITCHED, replace: SWITCHED.replace("true", "false"), expectFailing: /made after the session has ended: no error line/ },
+  { id: "R8  a refusal after the end is shown as an error", file: CONNECT, find: "return sessionGeneration() !== session;", replace: "return false;", expectFailing: /refused after the session has ended: no error line/ },
+  { id: "R9  a refusal in its own session is not shown (control)", file: CONNECT, find: "return sessionGeneration() !== session;", replace: "return true;", expectFailing: /control: refused in its own session, the error line is shown/ },
 ];

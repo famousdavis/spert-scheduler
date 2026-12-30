@@ -81,6 +81,20 @@ vi.mock("@infrastructure/firebase/firestore-driver", () => ({
   },
 }));
 
+/** The Connect AI end, which the sign-out's steps wait for: a test may hold it. */
+const aiEnd = vi.hoisted(() => ({ calls: 0, hold: null as Promise<void> | null }));
+vi.mock("@app/ai-session-teardown", async (original) => {
+  const real = await original<typeof import("@app/ai-session-teardown")>();
+  return {
+    ...real,
+    endAiSessionForSignOut: async () => {
+      aiEnd.calls++;
+      await aiEnd.hold;
+      return real.endAiSessionForSignOut();
+    },
+  };
+});
+
 import { TOS_VERSION } from "@app/legal-constants";
 import { createProject } from "@app/api/project-service";
 import { onAuthReport } from "@ui/account/session/controller";
@@ -130,6 +144,7 @@ const settled = (p: Promise<unknown>) => Promise.race([p.then(() => true), new P
 beforeEach(async () => {
   localStorage.clear();
   drivers.length = 0;
+  aiEnd.hold = null;
   vi.spyOn(console, "error").mockImplementation(() => {});
   useNotificationStore.setState({ notifications: [] });
   useProjectStore.setState(useProjectStore.getInitialState(), true);
@@ -276,6 +291,24 @@ describe("a write answered after its session has ended", () => {
     expect(messages()).toEqual([]);
     act(() => drivers[1]!.refuseWrite());
     expect(messages()).toEqual([SYNC_ERROR]);
+  });
+
+  it("a save refused while the sign-out's steps still run says nothing", async () => {
+    await pastTheGrace();
+    const connectAi = deferred<void>();
+    aiEnd.hold = connectAi.promise;
+    const before = aiEnd.calls;
+    const ended = onAuthReport(null);
+    await wait();
+    expect(aiEnd.calls, "the steps are at the Connect AI end").toBe(before + 1);
+    expect(useSessionStore.getState().user?.uid, "and not past it").toBe("ann");
+    act(() => drivers[0]!.refuseWrite());
+    expect(messages()).toEqual([]);
+    await act(async () => {
+      connectAi.resolve();
+      await ended;
+    });
+    expect(messages()).toEqual([]);
   });
 
   it("a create refused removes nothing and says nothing", async () => {

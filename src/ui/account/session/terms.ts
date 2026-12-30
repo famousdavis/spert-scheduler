@@ -101,8 +101,8 @@ export async function writeAcceptanceRecord(u: FirebaseUser): Promise<void> {
 /**
  * After settling, unawaited (§6.3): the record this browser owes for `u`. Written: the pending acceptance goes.
  * Failed: it stays (retried after the next settle) and `onFailed` shows `spert/setup-failed`; the person stays signed
- * in. A `permission-denied` here can only be a code fault, so every failure is logged as an error. Answered after the
- * session that asked has ended, it changes nothing: that session's end removed what it owed.
+ * in. A `permission-denied` here can only be a code fault, so a failure is logged as an error. Answered after the
+ * session that asked has ended, it changes nothing and logs nothing: that session's end removed what it owed.
  */
 export function writeOwedRecord(u: FirebaseUser, onFailed: () => void): void {
   const session = sessionGeneration();

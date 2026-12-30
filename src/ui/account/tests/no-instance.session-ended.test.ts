@@ -136,4 +136,18 @@ describe("no new Firestore instance can be made", () => {
     expect(p.readPendingAcceptance(localStorage)).toEqual({ uid: p.A.uid, version: p.TOS_VERSION });
     expect(p.setupFailed()).toBe(true);
   });
+
+  it("a second sign-out, with no instance to end, finishes too", async () => {
+    await signedInAsA();
+    noNewInstance();
+    await p.signOutByChoice();
+    await signIn(p.A);
+    expect(p.session().uid).toBe(p.A.uid);
+    expect(p.firebase.db).toBeNull();
+    await p.signOutByChoice();
+    await p.settle();
+    expect(p.session()).toEqual(SIGNED_OUT);
+    expect(p.firebase.db).toBeNull();
+    expect(errors().filter((e) => e === LOGGED)).toHaveLength(1); // the second had nothing to end or to make
+  });
 });

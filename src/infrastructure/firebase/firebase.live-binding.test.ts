@@ -43,10 +43,10 @@ beforeAll(() => {
 
 describe("replaceFirestore (contract §8 step 2)", () => {
   // Falsifier: `replaceFirestore` terminates without assigning `db` → the binding still reads the ended instance.
-  it("ends the current instance and installs a working new one; the old one refuses", async () => {
+  it("ends the current instance and installs a working new one; the old one refuses", () => {
     const before = current();
     expect(before.__fakeFirestore).toBe(true);
-    await firebase.replaceFirestore();
+    firebase.replaceFirestore();
     const after = current();
     expect(after).not.toBe(before);
     expect(before.ended).toBe(true);
@@ -57,9 +57,10 @@ describe("replaceFirestore (contract §8 step 2)", () => {
     expect(firebase.requireDb()).toBe(after);
   });
 
-  // Falsifier: reject in-flight reads at once in the fake's `terminate` → the read answers before replace resolves.
-  // (Contract T8: a read in flight rejects `aborted` a few ms AFTER terminate.)
-  it("a settings read in flight at the swap answers unreachable (aborted), after the swap resolved", async () => {
+  // Falsifier: reject in-flight reads at once in the fake's `terminate` → the read answers before the first timer runs.
+  // (Contract T8: a read in flight rejects `aborted` a few ms AFTER terminate.) The swap waits for nothing, so the test
+  // lets every promise step already due run before it says "not yet".
+  it("a settings read in flight at the swap answers unreachable (aborted), a moment after it and not at once", async () => {
     const driver = new FirestoreDriver(UID);
     fake.ctl.hangReads = true;
     let answeredAt = 0;
@@ -68,9 +69,10 @@ describe("replaceFirestore (contract §8 step 2)", () => {
       return r;
     });
     await flushTasks(2);
-    await firebase.replaceFirestore();
+    firebase.replaceFirestore();
     const swappedAt = performance.now();
     fake.ctl.hangReads = false;
+    for (let i = 0; i < 50; i++) await Promise.resolve();
     expect(answeredAt, "not yet").toBe(0);
     await new Promise((r) => setTimeout(r, ABORT_DELAY_MS + 5));
     const result = await reading;
@@ -83,7 +85,7 @@ describe("every caller reads the current instance at the moment of use", () => {
   // Falsifier: give the driver a constructor-time copy (`this.db = db`) → its reads go to the ended instance and throw.
   it("the driver, a driver made BEFORE the swap included", async () => {
     const early = new FirestoreDriver(UID);
-    await firebase.replaceFirestore();
+    firebase.replaceFirestore();
     const n = current().n;
     fake.reads.length = 0;
     await early.loadAll();
@@ -95,7 +97,7 @@ describe("every caller reads the current instance at the moment of use", () => {
   // v0.93.0 (WP4c): the switch-time migration (`firestore-migration.ts`, `migrateLocalToCloud`) is retired with the
   // storage mode; its live-binding case went with it (the upload's create is the driver's `createForUpload`, above).
   it("sharing, the AI ops query and the AI teardown", async () => {
-    await firebase.replaceFirestore();
+    firebase.replaceFirestore();
     const n = current().n;
     fake.reads.length = 0;
     fake.writes.length = 0;

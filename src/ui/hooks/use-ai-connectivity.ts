@@ -72,6 +72,7 @@ import {
   openSessionState,
 } from "@app/ai-open-sessions";
 import { registerAiDrain } from "@ui/account/session/ai-drain";
+import { sessionGeneration } from "@ui/account/session/session-end";
 import type { CodeUse } from "@ui/components/ConnectAI/code-used-line";
 
 // ── Public types ────────────────────────────────────────────────────────────
@@ -850,9 +851,12 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
   }, []);
 
   // ── Change permissions (Read Mode toggle) ──────────────────────────────────
+  // An answer that comes after the account session has ended changes nothing. It returns true, because the panel shows
+  // its error on false. A page that was only left still stores the choice: it is the same person's.
   const changePermissions = useCallback(async (consentRead: boolean): Promise<boolean> => {
     const sessionId = activeSessionIdRef.current;
     if (!db || !sessionId) return false;
+    const session = sessionGeneration();
     try {
       await updateDoc(doc(db, AI_SESSIONS_COL, sessionId), {
         consentRead,
@@ -860,8 +864,9 @@ export function useAiConnectivity(params: UseAiConnectivityParams): UseAiConnect
       });
     } catch (err) {
       console.error("[AI] Failed to update consentRead:", err);
-      return false;
+      return sessionGeneration() !== session;
     }
+    if (sessionGeneration() !== session) return true;
     const prev = safeParseConsent(localStorage.getItem(AI_CONSENT_KEY)) ?? {};
     localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({ ...prev, read: consentRead }));
     setSessionState((s) => ({ ...s, consentRead }));

@@ -24,23 +24,30 @@ vi.mock("@infrastructure/firebase/firebase", () => ({
 
 vi.mock("firebase/firestore", () => ({
   doc: (_db: unknown, ...segs: string[]) => ({ path: segs.join("/") }),
-  deleteDoc: deleteDocMock,
+  // A promise of its own: `vi.fn` handles the rejection of the one it returns, and would hide one nobody handles.
+  deleteDoc: (ref: unknown) => deleteDocMock(ref).then((v) => v),
 }));
 
 import {
   endAiSessionForSignOut,
+  endEarlierAiSession,
   retryPendingAiTeardown,
   getPendingAiTeardownSessionId,
   clearPendingAiTeardown,
 } from "./ai-session-teardown";
+import { openSessionState } from "./ai-open-sessions";
 import {
   AI_SESSION_ID_KEY,
   AI_CONSENT_KEY,
   AI_LAST_SEQ_PREFIX,
+  AI_OPEN_PREFIX,
   AI_TEARDOWN_PENDING_KEY,
 } from "./ai-connectivity-constants";
 
 const SID = "123e4567-e89b-42d3-a456-426614174000";
+
+/** A teardown never rejects; if one does, its result is not what the test expects either. */
+const unexpected = (e: unknown) => console.error("a teardown rejected:", e);
 
 function setOnline(value: boolean) {
   Object.defineProperty(navigator, "onLine", { configurable: true, value });
@@ -62,6 +69,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   setOnline(true);
 });
 
@@ -131,17 +139,74 @@ describe("endAiSessionForSignOut", () => {
     expect(getPendingAiTeardownSessionId()).toBe(SID);
   });
 
-  it("does not hang when the snapshot delete never resolves; parks the marker within the timeout", async () => {
+  it("does not hang when the server call is never answered; parks the marker at the 10 s limit, not before", async () => {
     seedSession();
     vi.useFakeTimers();
-    deleteDocMock.mockReturnValue(new Promise<void>(() => { /* never resolves */ }));
-
-    const p = endAiSessionForSignOut();
-    await vi.advanceTimersByTimeAsync(10_000);
-    const result = await p;
-
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    callableMock.mockReturnValue(new Promise<never>(() => { /* never answered */ }));
+    let result: unknown = null;
+    endAiSessionForSignOut().then((r) => { result = r; }).catch(unexpected);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect([result, getPendingAiTeardownSessionId()]).toEqual([null, null]);
+    await vi.advanceTimersByTimeAsync(1);
     expect(result).toEqual({ attempted: true, serverOk: false });
     expect(getPendingAiTeardownSessionId()).toBe(SID);
+  });
+});
+
+/** What a teardown does with the snapshot's own delete: it is asked for first, and nothing waits for its answer. */
+describe("the snapshot's delete is not waited for", () => {
+  const unhandled = vi.fn();
+  beforeEach(() => {
+    vi.useFakeTimers(); // no time passes here: whatever waits for the 10 s limit is not done
+    unhandled.mockReset();
+    process.on("unhandledRejection", unhandled);
+  });
+  afterEach(() => {
+    process.off("unhandledRejection", unhandled);
+  });
+
+  const ANSWERS: [string, () => Promise<void>][] = [
+    ["never answered", () => new Promise<void>(() => {})],
+    ["refused", () => Promise.reject(new Error("permission-denied"))],
+    ["throws at once", () => { throw new Error("failed-precondition"); }],
+  ];
+  /** Every use of the server call: what starts it, and whether it reports a confirmed end. */
+  const USES: [string, () => Promise<boolean>][] = [
+    ["a sign-out", async () => {
+      seedSession();
+      localStorage.setItem(AI_OPEN_PREFIX + SID, "open"); // it went live, so its key goes with its end
+      return (await endAiSessionForSignOut()).serverOk;
+    }],
+    ["Connect AI starting in another project", () => endEarlierAiSession(SID)],
+    ["a later try", () => {
+      localStorage.setItem(AI_TEARDOWN_PENDING_KEY, SID);
+      return retryPendingAiTeardown();
+    }],
+  ];
+
+  describe.each(USES)("%s", (_use, start) => {
+    it.each(ANSWERS)("%s: the server is called at once, and the session ends", async (_how, answer) => {
+      const order: string[] = [];
+      deleteDocMock.mockImplementation(() => {
+        order.push("delete");
+        return answer();
+      });
+      callableMock.mockImplementation(async () => {
+        order.push("call");
+        return { data: { success: true } };
+      });
+      let ended: boolean | null = null;
+      start().then((ok) => { ended = ok; }).catch(unexpected);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(order).toEqual(["delete", "call"]);
+      expect(ended).toBe(true);
+      expect(getPendingAiTeardownSessionId()).toBeNull();
+      expect(openSessionState(SID)).toBeNull();
+      vi.useRealTimers();
+      await new Promise((r) => setTimeout(r, 0)); // a rejection nobody handles is reported by now
+      expect(unhandled).not.toHaveBeenCalled();
+    });
   });
 });
 
