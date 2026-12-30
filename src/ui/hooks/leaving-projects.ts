@@ -9,8 +9,9 @@
  * permission-denied while the Leave's transaction is still settling. Without this mark it would show
  * "A project was removed because you no longer have access." beside "You left “‹name›”.".
  *
- * ⚠️ The mark lives only while a Leave is in flight: `leaveSharedProject` sets it before the write and
- * clears it when the write settles, either way. On success the listener is stopped before the mark is
+ * ⚠️ The mark lives only while a Leave is in flight and its session goes on: `leaveSharedProject` sets it before the
+ * write and clears it when the write settles, either way, and a session's end clears them all once its listeners have
+ * stopped (`forgetLeaving`). On success the listener is stopped before the mark is
  * cleared (the bus's "left" event), so no denial can arrive later, and a genuine revocation afterwards
  * still shows its toast.
  */
@@ -22,6 +23,11 @@ export function markLeaving(projectId: string): void {
 
 export function clearLeaving(projectId: string): void {
   leaving.delete(projectId);
+}
+
+/** The account session ended and its listeners have stopped: no Leave is under way for the next one. */
+export function forgetLeaving(): void {
+  leaving.clear();
 }
 
 export function isLeaving(projectId: string): boolean {

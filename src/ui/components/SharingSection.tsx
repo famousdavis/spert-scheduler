@@ -99,9 +99,12 @@ function MemberRowControls({
  * Project sharing UI. SH-2 (v0.79.x audit): the legacy single-input variant
  * (flag-off, a v0.42.0 rollback net) was removed now that the bulk-invitation
  * path has long shipped stably, so this is a thin wrapper over BulkSharingSection.
+ *
+ * The section belongs to the person signed in: when that changes while it is on screen, it starts afresh.
  */
 export function SharingSection({ projectId, embedded }: SharingSectionProps) {
-  return <BulkSharingSection projectId={projectId} embedded={embedded} />;
+  const { user } = useAuth();
+  return <BulkSharingSection key={user?.uid} projectId={projectId} embedded={embedded} />;
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -301,6 +304,7 @@ function BulkSharingSection({ projectId, embedded }: SharingSectionProps) {
   // text; with no driver it is refused, never a removal that looks like success.
   const handleLeave = async () => {
     const result = await leaveSharedProject({ id: projectId, name: project?.name ?? "" });
+    if (!result) return; // the session has ended
     if (result.ok) {
       navigate("/projects");
     } else {
