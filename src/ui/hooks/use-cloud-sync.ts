@@ -391,9 +391,10 @@ export function useCloudSync(): void {
   useEffect(() => {
     if (!isCloudActive || uid === null) return;
     const driver = new FirestoreDriver(uid);
+    let stopped = false;
     const onWriteError = (e: unknown) => {
       console.error("Firestore write failed:", e);
-      reportCloudSyncError();
+      if (!stopped) reportCloudSyncError(); // not once this session has ended
     };
     driver.onSaveError(onWriteError);
     driverRef.current = driver;
@@ -407,7 +408,6 @@ export function useCloudSync(): void {
     errorToastsReadyRef.current = false;
     notifiedFutureVersionIdsRef.current = new Set();
     let graceTimer: ReturnType<typeof setTimeout> | null = null;
-    let stopped = false;
     // 2 s after the first load answers, allow error toasts: long enough for the write-forward saves to settle or be
     // logged; short enough that a real connectivity error surfaces promptly.
     const STARTUP_GRACE_MS = 2000;
@@ -469,6 +469,8 @@ export function useCloudSync(): void {
       if (!driver || !initialLoadDoneRef.current) return;
 
       const project = getProject(event.projectId);
+      // An answer that comes after this driver's session has ended changes nothing on the page.
+      const sessionEnded = () => driverRef.current !== driver;
 
       switch (event.type) {
         case "save": {
@@ -497,12 +499,13 @@ export function useCloudSync(): void {
               // re-insertion (Path B fix). deleteProject's set() runs before
               // emitDelete fires, so getProject is already undefined here by
               // the time .then() executes.
-              if (getProject(project.id)) {
+              if (!sessionEnded() && getProject(project.id)) {
                 addProjectListener(project.id);
               }
             })
             .catch((e: unknown) => {
               console.error("Failed to create project in Firestore:", e);
+              if (sessionEnded()) return;
               reportCloudSyncError();
               // Roll back the local project so a failed create doesn't leave a
               // ghost entry, and cancel any debounced save the user might have
@@ -533,7 +536,7 @@ export function useCloudSync(): void {
           captureRows.left(driver.uid, event.projectId);
           driver.remove(event.projectId).catch((e: unknown) => {
             console.error("Failed to delete project from Firestore:", e);
-            reportCloudSyncError();
+            if (!sessionEnded()) reportCloudSyncError();
           });
           break;
         }

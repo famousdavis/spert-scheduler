@@ -8,8 +8,8 @@ import { fakeFirestore, type FakeInstance } from "./firestore";
 /**
  * A stand-in for `@infrastructure/firebase/firebase` (v0.93.0, ACCT26 WP4b) over the auth fake and the Firestore fake:
  * `auth` is the auth fake's instance; `db` is a LIVE getter (as the real module's `let` binding); `replaceFirestore`
- * ends the current fake instance and installs a fresh one synchronously, then awaits the old one's end — the real
- * module's order (`firebase.ts`, measured by WP2's A14). Every call is logged in the auth fake's `log`.
+ * ends the current fake instance and installs a fresh one synchronously, and waits for nothing, as the real module does
+ * (`firebase.ts`, measured by WP2's A14). Every call is logged in the auth fake's `log`.
  *
  * Use: `vi.mock("@infrastructure/firebase/firebase", async () => (await import("./fakes/firebase-module")).firebaseModule)`.
  */
@@ -28,11 +28,10 @@ export const firebaseModule = {
     if (!db) throw new Error("Firestore not initialized");
     return db;
   },
-  async replaceFirestore(): Promise<void> {
+  replaceFirestore(): void {
     fakeAuth.log.push("replaceFirestore");
-    const old = db;
+    if (db) fakeFirestore.module.terminate(db);
     db = fakeFirestore.module.initializeFirestore({}, {});
-    if (old) await fakeFirestore.module.terminate(old);
   },
   getClaimPendingInvitations: () => null,
   getSendInvitationEmail: () => null,

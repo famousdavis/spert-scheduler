@@ -4,7 +4,7 @@
 
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import type { User as FirebaseUser } from "firebase/auth";
-import { db } from "@infrastructure/firebase/firebase";
+import { db, requireDb } from "@infrastructure/firebase/firebase";
 import { sanitizeForFirestore } from "@infrastructure/firebase/firestore-sanitize";
 import { APP_ID, LS_TOS_ACCEPTED_VERSION, PRIVACY_POLICY_VERSION, TOS_VERSION } from "@app/legal-constants";
 import { denormalizeLastFirst } from "@ui/helpers/auth-name";
@@ -74,8 +74,7 @@ type RecordRead = "current" | "not-current";
 
 /** `users/{uid}`'s acceptance, read now. Throws when unreadable. */
 async function readRecord(uid: string): Promise<RecordRead> {
-  if (!db) return "current";
-  const snap = await getDoc(doc(db, "users", uid));
+  const snap = await getDoc(doc(requireDb(), "users", uid));
   return snap.exists() && snap.data()?.tosVersion === TOS_VERSION ? "current" : "not-current";
 }
 
@@ -84,8 +83,7 @@ async function readRecord(uid: string): Promise<RecordRead> {
  * `appId`; an outdated one a merge without `appId`; a current one nothing. Throws on any failure.
  */
 export async function writeAcceptanceRecord(u: FirebaseUser): Promise<void> {
-  if (!db) return;
-  const ref = doc(db, "users", u.uid);
+  const ref = doc(requireDb(), "users", u.uid);
   const snap = await getDoc(ref);
   const base = {
     acceptedAt: serverTimestamp(),
@@ -103,12 +101,17 @@ export async function writeAcceptanceRecord(u: FirebaseUser): Promise<void> {
 /**
  * After settling, unawaited (§6.3): the record this browser owes for `u`. Written: the pending acceptance goes.
  * Failed: it stays (retried after the next settle) and `onFailed` shows `spert/setup-failed`; the person stays signed
- * in. A `permission-denied` here can only be a code fault, so every failure is logged as an error.
+ * in. A `permission-denied` here can only be a code fault, so a failure is logged as an error. Answered after the
+ * session that asked has ended, it changes nothing and logs nothing: that session's end removed what it owed.
  */
 export function writeOwedRecord(u: FirebaseUser, onFailed: () => void): void {
+  const session = sessionGeneration();
   writeAcceptanceRecord(u).then(
-    () => removePendingAcceptanceFor(localStorage, u.uid),
+    () => {
+      if (sessionGeneration() === session) removePendingAcceptanceFor(localStorage, u.uid);
+    },
     (e: unknown) => {
+      if (sessionGeneration() !== session) return;
       console.error("[account] the Terms acceptance record was not written:", errorCode(e));
       onFailed();
     },

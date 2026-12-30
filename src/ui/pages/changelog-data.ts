@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.94.5",
+    date: "2026-12-30",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "Signing out can finish sooner on a slow connection.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.94.4",
     date: "2026-12-29",
     sections: [

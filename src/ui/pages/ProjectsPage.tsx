@@ -46,6 +46,7 @@ import { describeUnloadableDelete } from "@ui/helpers/unloadable-recovery";
 import { CLOUD_LOADING_LINE } from "@ui/helpers/cloud-load-words";
 import { AccountUnreachableBody } from "@ui/account/AccountSurfaces";
 import { useKeptCopyIds } from "@ui/account/kept-copies";
+import { sessionGeneration } from "@ui/account/session/session-end";
 import {
   describedByWhile,
   CLOUD_CREATE_CONTROLS_NOTE,
@@ -365,10 +366,12 @@ export function ProjectsPage() {
   // owner can keep a copy before deleting.
   const handleExportCorrupted = useCallback(
     async (error: LoadError) => {
+      const session = sessionGeneration();
       const raw =
         error.source === "cloud"
           ? (await getCloudSyncDriver()?.loadRawProjectDoc(error.projectId)) ?? null
           : getCorruptedProjectRawData(error.projectId);
+      if (sessionGeneration() !== session) return; // answered after the session it was asked in
       if (!raw) {
         toast.error("Couldn't read the project data to export.");
         return;
@@ -393,15 +396,18 @@ export function ProjectsPage() {
         destructive: true,
       });
       if (!ok) return;
+      const session = sessionGeneration();
       if (source === "cloud") {
         try {
           await getCloudSyncDriver()?.remove(projectId);
         } catch (e) {
           console.error("[cloud] delete of unloadable project failed:", e);
+          if (sessionGeneration() !== session) return;
           toast.error("Couldn't delete the project from the cloud. Please try again.");
           return;
         }
       }
+      if (sessionGeneration() !== session) return; // answered after the session it was asked in
       removeCorruptedProject(projectId);
       // This card's Delete button goes with the card, and the whole recovery panel goes with
       // the last error, so `ConfirmDialog`'s captured-`activeElement` restore reaches a
@@ -447,6 +453,7 @@ export function ProjectsPage() {
       const at = filteredProjects.findIndex((p) => p.id === project.id);
       const neighbourId = (filteredProjects[at + 1] ?? filteredProjects[at - 1])?.id;
       const result = await leaveSharedProject(project);
+      if (!result) return; // the session has ended
       if (!result.ok) {
         toast.error(result.message);
         return;

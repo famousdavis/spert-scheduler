@@ -8,6 +8,7 @@ import { auth, replaceFirestore } from "@infrastructure/firebase/firebase";
 import { setStoreWriteTarget } from "@infrastructure/persistence/write-target";
 import { clearSessionViewState } from "@infrastructure/persistence/session-view-state";
 import { endAiSessionForSignOut } from "@app/ai-session-teardown";
+import { forgetLeaving } from "@ui/hooks/leaving-projects";
 import { useProjectStore } from "@ui/hooks/use-project-store";
 import { usePreferencesStore } from "@ui/hooks/use-preferences-store";
 import { liveUid, removeHint, removePendingAcceptance, removePendingAcceptanceFor } from "@ui/account/core/boot";
@@ -110,12 +111,16 @@ export interface SharedStepOptions {
   beforeSignOut?: () => void;
 }
 
-/** Row 6: listeners and sync stop; the Connect AI session ends; the registry is forgotten; a fresh Firestore. */
+/**
+ * Row 6: listeners and sync stop, and with them the marks of the Leaves under way; the Connect AI session ends; the
+ * registry is forgotten; a fresh Firestore, without waiting for the old one's end.
+ */
 async function endTheInstance(driver: SessionDriver | null): Promise<void> {
   stopSessionSync();
+  forgetLeaving();
   await endAiSessionForSignOut();
   driver?.dropRegistry();
-  await replaceFirestore();
+  replaceFirestore();
 }
 
 /** Row 7: capture L's rows; the removals. */

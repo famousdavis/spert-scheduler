@@ -154,10 +154,10 @@ async function openTab(project: Project): Promise<Tab> {
     db: { get: () => db, enumerable: true },
     replaceFirestore: {
       enumerable: true,
-      value: async () => {
-        const old = db;
+      // As the real one: the old instance is ended first, and nothing waits for its end.
+      value: () => {
+        fakeFirestore.module.terminate(db);
         db = fakeFirestore.module.initializeFirestore({}, {});
-        await fakeFirestore.module.terminate(old);
       },
     },
     getTeardownAiSession: { enumerable: true, value: () => teardownCall },

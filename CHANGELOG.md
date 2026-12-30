@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.94.5 — 2026-12-30
+
+### Fixed
+
+- Signing out can finish sooner on a slow connection.
+
 ## 0.94.4 — 2026-12-29
 
 ### Fixed

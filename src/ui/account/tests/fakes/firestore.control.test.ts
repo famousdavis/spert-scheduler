@@ -240,6 +240,68 @@ describe("F6 terminate()", () => {
   });
 });
 
+describe("F6b transactions", () => {
+  const shared = () => ownProject({ owner: "uid-bob", members: { "uid-bob": "owner", [UID]: "editor" } });
+  const members = () => Object.keys(fake.stored(projectPath("p"))!.members as object);
+  const leave = () =>
+    fs.runTransaction(db, async (tx) => {
+      const ref = fs.doc(db, PROJECTS, "p");
+      await tx.get(ref);
+      tx.update(ref, { [`members.${UID}`]: fs.deleteField() });
+    });
+  function holdAnswer(): () => void {
+    let give = () => {};
+    fake.ctl.commitAnswer = new Promise<void>((r) => {
+      give = r;
+    });
+    return give;
+  }
+
+  // Falsifier: drop `projectLeaveAllowed` from `projectWriteAllowed` → the first Leave is refused.
+  it("a member may remove their own entry; the owner's entry is refused to them", async () => {
+    fake.seed(projectPath("p"), shared());
+    await leave();
+    expect(members()).toEqual(["uid-bob"]);
+    fake.seed(projectPath("p"), shared());
+    const removeOwner = fs.runTransaction(db, async (tx) => {
+      tx.update(fs.doc(db, PROJECTS, "p"), { "members.uid-bob": fs.deleteField() });
+    });
+    await expect(removeOwner).rejects.toMatchObject({ code: "permission-denied" });
+    expect(members()).toEqual(["uid-bob", UID]);
+  });
+
+  // Falsifier: `terminate` ignores `unanswered` → it resolves while the answer is out.
+  // Falsifier: `if (inst.ended) return never;` after the awaited answer → the late answer is never given.
+  it.each([["a success", "resolved"], ["a refusal", "permission-denied"]])(
+    "terminate waits for a commit's answer, and %s is still given after it",
+    async (_what, state) => {
+      if (state === "resolved") fake.seed(projectPath("p"), shared());
+      else fake.seed(projectPath("p"), { ...shared(), schemaVersion: "not a number" });
+      const give = holdAnswer();
+      const left = watch(state === "resolved" ? leave() : fs.runTransaction(db, async (tx) => {
+        tx.update(fs.doc(db, PROJECTS, "p"), { name: "refused: the schema version is not a number" });
+      }));
+      await flushTasks(3);
+      const ended = watch(fs.terminate(db));
+      await flushTasks(5);
+      expect([left.state, ended.state]).toEqual(["pending", "pending"]);
+      give();
+      await flushTasks(3);
+      expect([left.state, ended.state]).toEqual([state, "resolved"]);
+    },
+  );
+
+  // Falsifier: drop `if (inst.ended) return never;` from the transaction's `get` and after `update` → it commits.
+  it("one still reading when its instance ends never settles, and never commits", async () => {
+    fake.seed(projectPath("p"), shared());
+    const left = watch(leave());
+    await fs.terminate(db);
+    await flushTasks(5);
+    expect(left.state).toBe("pending");
+    expect(members()).toEqual(["uid-bob", UID]);
+  });
+});
+
 describe("F7 document listeners", () => {
   // Falsifier: `raiseLater` after commit for the writing instance too → a third, confirmed raise appears.
   it("an own write raises once with hasPendingWrites, and its acknowledgement raises nothing more", async () => {

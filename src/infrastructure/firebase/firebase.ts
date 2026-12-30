@@ -47,7 +47,8 @@ if (isFirebaseConfigured) {
  * binding: every importer reads the instance in use at the moment it reads `db`, and `replaceFirestore` swaps it.
  *
  * ⚠️ Never copy it into a variable or a parameter held across an `await` or kept in a module or a ref: after a
- * sign-out the copy is an ENDED instance, whose calls throw `failed-precondition` and whose writes never settle.
+ * sign-out the copy is an ENDED instance, whose calls throw `failed-precondition` and whose writes never settle (one
+ * exception: `replaceFirestore`).
  * Read `db` (or call `requireDb()`) at each call. `firebase.live-binding.test.ts` scans the callers for a capture.
  */
 export let db: Firestore | null = app
@@ -64,26 +65,34 @@ export function requireDb(): Firestore {
  * End the current Firestore instance and install a fresh one (ACCOUNT-CONTRACT §8 step 2, P2; 1d §3.7 row 6).
  *
  * Why: the web SDK keeps a signed-out person's unsent writes in the instance and would SEND them if that person signed
- * in again in this page (D12). An ended instance never sends them.
+ * in again in this page (D12). A fresh instance does not hold them.
  *
  * The swap is synchronous: `terminate()` unregisters the old instance from the app before its first await, so the
  * `initializeFirestore` right after it builds a NEW instance (measured, firebase 12.13.0: `wp2/probes/sdk-probe`
- * A14). Only then is the old one's shutdown awaited. After this call:
+ * A14). Nothing waits for the old one's end: while the server's answer to a transaction is out, it does not come. If no
+ * new instance can be made, `db` is null until the page is reloaded. After this call:
  * - a write promise of the old instance never settles (A10): NOTHING may await one. The bounded flush runs before;
  * - a read in flight on the old instance rejects `aborted`, about a millisecond after `terminate()` resolves (B2, B3),
  *   and its listeners get `aborted` (B4);
+ * - a transaction whose commit was sent still gets its answer, a success or a refusal: whoever asks for one checks that
+ *   its session is still the current one (`session-end.ts`);
+ * - the exception to the first two lines: a read or a write the server answered while a transaction's answer was out is
+ *   given that answer too, as it is, once the transaction has its own. The same check applies;
+ * - A write already waiting behind a transaction's answer when the instance ends can still be sent once that answer
+ *   comes.
  * - every call on the old instance throws `failed-precondition` synchronously (A11, A12);
  * - the new instance does not hold the old one's unsent writes (A15).
  */
-export async function replaceFirestore(): Promise<void> {
-  const old = db;
-  if (!app || !old) return;
-  const terminating = terminate(old);
-  db = initializeFirestore(app, { localCache: memoryLocalCache() });
-  try {
-    await terminating;
-  } catch (e) {
+export function replaceFirestore(): void {
+  if (!app || !db) return;
+  terminate(db).catch((e: unknown) => {
     console.error("[account] ending the Firestore instance failed:", e instanceof Error ? e.message : "unknown");
+  });
+  try {
+    db = initializeFirestore(app, { localCache: memoryLocalCache() });
+  } catch (e) {
+    db = null;
+    console.error("[account] a new Firestore instance could not be made:", e instanceof Error ? e.message : "unknown");
   }
 }
 

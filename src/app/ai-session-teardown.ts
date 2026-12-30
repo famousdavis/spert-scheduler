@@ -116,9 +116,23 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
- * The authoritative server-side revocation: delete the Read-mode snapshot and
- * call the `teardownAiSession` Cloud Function (which deletes the ops, snapshot
- * and session doc). Returns true only when the Cloud Function succeeded — after
+ * Ask for the Read-mode snapshot's delete. Never throws and never rejects, and nobody waits for it: a Cloud Function
+ * call that succeeds removes the snapshot too, and the answer may not come while another write of this Firestore
+ * instance is out.
+ */
+async function askSnapshotDelete(sessionId: string): Promise<void> {
+  try {
+    // `db` read here, at the moment of use (the live binding; never a copy held across an await).
+    if (db) await deleteDoc(doc(db, AI_SESSIONS_COL, sessionId, "snapshot", "current"));
+  } catch {
+    // non-fatal
+  }
+}
+
+/**
+ * The authoritative server-side revocation: ask for the Read-mode snapshot's delete, and
+ * at once call the `teardownAiSession` Cloud Function (which deletes the ops, snapshot
+ * and session doc) and wait for it. Returns true only when the Cloud Function succeeded — after
  * that every MCP tool rejects the assistant's token with `session_not_found`.
  *
  * @param {string} sessionId The anonymous session id to tear down.
@@ -132,22 +146,10 @@ async function runServerTeardown(sessionId: string, cause: string = "Sign-out"):
   // is retried on the next load / when back online.
   if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
   try {
-    // Bound the WHOLE server teardown, not just the callable. A Firestore write
-    // does not resolve while the backend is unreachable, and navigator.onLine
-    // can be true when it still is (captive portal, dropped VPN, proxy). Left
-    // unbounded, the snapshot delete would hang sign-out forever.
-    await withTimeout(
-      (async () => {
-        try {
-          // `db` read here, at the moment of use (the live binding; never a copy held across an await).
-          if (db) await deleteDoc(doc(db, AI_SESSIONS_COL, sessionId, "snapshot", "current"));
-        } catch {
-          // non-fatal — the Cloud Function removes the snapshot as well
-        }
-        await callable({ sessionId });
-      })(),
-      TEARDOWN_TIMEOUT_MS
-    );
+    void askSnapshotDelete(sessionId);
+    // Bounded: navigator.onLine can be true when the server is out of reach (captive portal, dropped VPN, proxy).
+    // Left unbounded, the call would hang sign-out.
+    await withTimeout(callable({ sessionId }), TEARDOWN_TIMEOUT_MS);
     return true;
   } catch (err) {
     console.error(

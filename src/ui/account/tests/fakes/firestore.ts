@@ -17,7 +17,15 @@
  * - **Instances.** `initializeFirestore` makes a new instance; `terminate(i)` ends it at once (sync), resolves a
  *   microtask later, and only THEN, `ABORT_DELAY_MS` later, rejects every read in flight on it `aborted` and sends
  *   `aborted` to its listeners (contract T8: never at once). Every call on an ended instance throws
- *   `failed-precondition` synchronously (`doc()` excepted); its writes never settle.
+ *   `failed-precondition` synchronously (`doc()` excepted); its writes never settle. The SDK does the last two, the
+ *   aborted reads and the unsettled writes, only while no transaction's answer is out: see the next item.
+ * - **Transactions** (`runTransaction`: `get` and `update`). The commit goes to the server at once, and `commitAnswer`
+ *   holds only its answer back. While an answer is out, `terminate()` does not resolve, and no read rejects. The answer
+ *   is still given on an ended instance, a success and a refusal alike; a transaction still reading when its instance
+ *   ends never settles. Measured in Chrome with firebase 12.13.0 on the emulator (2026-12-26 and 2026-12-29). NOT
+ *   modelled: a retry, a lost connection, and what other calls do while an answer is out. In the SDK a read or a write
+ *   answered meanwhile is given its answer, a success or a refusal, after the instance has ended; a test of that needs
+ *   its own promise, which it settles by hand.
  * - **Writes.** A write is applied to this instance's local view at once; its listeners see it a task later with
  *   `hasPendingWrites: true`; then it settles a task after that: committed when the rules allow it (no second raise
  *   to its own listeners, as without `includeMetadataChanges`), rejected `permission-denied` and rolled back when not.
@@ -34,7 +42,7 @@
  *   errors `permission-denied`. They carry the metadata the SDK carries; the DRIVER drops the pending ones.
  * - **Rules**, as `firestore.rules`: projects (create names the creator as owner and only member, a positive integer
  *   schema version, the field list; update by owner or editor, the field list, owner fixed, no member added; delete
- *   by the owner); settings (the person's own document, the allowlist plus `projectOrder`, the landing release's
+ *   by the owner; a member who is not the owner may remove their own entry and change nothing else); settings (the person's own document, the allowlist plus `projectOrder`, the landing release's
  *   addition, 1c §3.9). Every other collection is allowed: this fake does not model its rules.
  */
 
@@ -48,6 +56,8 @@ export interface FakeInstance {
   pending: Map<number, PendingWrite>;
   listeners: Set<Listener>;
   reads: Set<InFlightRead>;
+  /** The transactions' commits whose answer is still out. */
+  unanswered: Set<Promise<void>>;
 }
 
 interface PendingWrite {
@@ -258,10 +268,18 @@ function projectUpdateAllowed(before: Doc, after: Doc, uid: string): boolean {
     (role === "owner" || !affected.includes("members")) && affected.every((k) => PROJECT_FIELDS.includes(k));
 }
 
+/** The Leave rule: a member who is not the owner removes their own entry, and nothing else changes. */
+function projectLeaveAllowed(before: Doc, after: Doc, uid: string): boolean {
+  const was = before.members as Doc;
+  const is = after.members as Doc;
+  return roleOf(before, uid) !== undefined && roleOf(before, uid) !== "owner" && !keysOf(is).includes(uid) &&
+    sameValue(affectedKeys(before, after), ["members"]) && sameValue(affectedKeys(was, is), [uid]);
+}
+
 function projectWriteAllowed(before: Doc | undefined, after: Doc | undefined, uid: string): boolean {
   if (after === undefined) return before !== undefined && roleOf(before, uid) === "owner";
   if (before === undefined) return projectCreateAllowed(after, uid);
-  return projectUpdateAllowed(before, after, uid);
+  return projectUpdateAllowed(before, after, uid) || projectLeaveAllowed(before, after, uid);
 }
 
 function writeAllowed(path: string, before: Doc | undefined, after: Doc | undefined, uid: string): boolean {
@@ -287,6 +305,8 @@ export interface FakeControls {
   failCode: string;
   /** A `get` of a missing project document reads as not existing instead of being refused (opt-out). */
   allowMissingGets: boolean;
+  /** While set, a transaction's commit reaches the server but its answer waits for this. */
+  commitAnswer: Promise<void> | null;
   /** WP4c: a read this names is refused with the code it returns (one read, e.g. only the list or only the settings). */
   failRead: ((kind: string, path: string) => string | null) | null;
 }
@@ -299,6 +319,7 @@ const defaults = (): FakeControls => ({
   fail: false,
   failCode: "unavailable",
   allowMissingGets: false,
+  commitAnswer: null,
   failRead: null,
 });
 
@@ -320,6 +341,7 @@ export function createFirestoreFake() {
       pending: new Map(),
       listeners: new Set(),
       reads: new Set(),
+      unanswered: new Set(),
     };
     instances.push(inst);
     return inst;
@@ -594,13 +616,68 @@ export function createFirestoreFake() {
 
   // ── instances ──
 
+  // ── transactions ──
+
+  interface FakeTransaction {
+    get: (ref: FakeRef) => Promise<FakeDocSnapshot>;
+    update: (ref: FakeRef, data: Doc) => void;
+  }
+
+  /** The server's part of a commit: every update made, or the code it refuses them all with. */
+  function commit(inst: FakeInstance, updates: readonly { ref: FakeRef; data: Doc }[]): string | null {
+    const next = new Map<string, Doc>();
+    for (const { ref, data } of updates) {
+      const before = next.get(ref.path) ?? server.get(ref.path);
+      if (before === undefined) return "not-found";
+      const after = clone(before);
+      for (const [k, v] of Object.entries(data)) setPath(after, k, v);
+      if (!writeAllowed(ref.path, before, after, ctl.uid)) return "permission-denied";
+      next.set(ref.path, after);
+    }
+    for (const [path, after] of next) {
+      server.set(path, after);
+      notifyOthers(inst, path);
+    }
+    return null;
+  }
+
+  async function runTransaction<T>(inst: FakeInstance, update: (tx: FakeTransaction) => Promise<T>): Promise<T> {
+    live(inst);
+    const updates: { ref: FakeRef; data: Doc }[] = [];
+    const never = new Promise<never>(() => {});
+    const out = await update({
+      get: async (ref) => {
+        reads.push({ instance: inst.n, kind: "transaction", path: ref.path });
+        await tick();
+        if (inst.ended) return never;
+        if (readable(ref.path) === "refused") throw refusal("permission-denied", "Missing or insufficient permissions.");
+        return snapshotOf(inst, ref.path);
+      },
+      update: (ref, data) => {
+        checkWritable(data, true);
+        updates.push({ ref, data: clone(data) });
+      },
+    });
+    if (inst.ended) return never;
+    const refused = commit(inst, updates);
+    const answer = ctl.commitAnswer;
+    if (answer) {
+      inst.unanswered.add(answer);
+      await answer;
+      inst.unanswered.delete(answer);
+    }
+    if (refused) throw refusal(refused, "Missing or insufficient permissions.");
+    return out;
+  }
+
   function terminate(inst: FakeInstance): Promise<void> {
     inst.ended = true;
     const inFlight = [...inst.reads];
     inst.reads.clear();
     const listening = [...inst.listeners];
     inst.listeners.clear();
-    return Promise.resolve().then(() => {
+    const answered: Promise<unknown> = inst.unanswered.size > 0 ? Promise.all(inst.unanswered) : Promise.resolve();
+    return answered.then(() => {
       setTimeout(() => {
         for (const r of inFlight) r.reject(refusal("aborted", "Firestore shutting down"));
         for (const l of listening) if (l.active) l.error?.(refusal("aborted", "Firestore shutting down"));
@@ -642,7 +719,7 @@ export function createFirestoreFake() {
     arrayUnion: (...elements: unknown[]) => new FakeFieldValue("arrayUnion", elements),
     arrayRemove: (...elements: unknown[]) => new FakeFieldValue("arrayRemove", elements),
     serverTimestamp: () => new FakeFieldValue("serverTimestamp"),
-    runTransaction: unsupported("runTransaction"),
+    runTransaction,
     writeBatch: unsupported("writeBatch"),
   };
 
