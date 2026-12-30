@@ -78,6 +78,8 @@ export function requireDb(): Firestore {
  *   its session is still the current one (`session-end.ts`);
  * - the exception to the first two lines: a read or a write the server answered while a transaction's answer was out is
  *   given that answer too, as it is, once the transaction has its own. The same check applies;
+ * - A write already waiting behind a transaction's answer when the instance ends can still be sent once that answer
+ *   comes.
  * - every call on the old instance throws `failed-precondition` synchronously (A11, A12);
  * - the new instance does not hold the old one's unsent writes (A15).
  */
